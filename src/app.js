@@ -85,11 +85,22 @@
   }
 
   /* Lista de entrenamientos: tu plan por semanas y días, y debajo los demás (incorporados e importados) */
-  let selWeek = R.store.get('planWeek', null);
+  /* Plan elegido y semana elegida en cada plan. El del entrenador abre en la semana de hoy y con la sesión de hoy */
+  let selPlan = R.store.get('planSel', null);
+  const selWeeks = R.store.get('planWeeks', {});
+  if (selWeeks.mine == null && R.store.get('planWeek', null) != null) selWeeks.mine = R.store.get('planWeek', null);
+  let coachAuto = true, firstRender = true;
+  const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  function defaultWeek(P) {
+    const t = todayISO(), dated = P.weeks.filter(wk => wk.from);
+    if (!dated.length) return P.weeks[0].n;
+    const cur = dated.find(wk => wk.from <= t && t <= wk.to) || dated.find(wk => wk.from > t);
+    return (cur || dated[dated.length - 1]).n;
+  }
   function workoutCard(w, eyebrow) {
     const st = R.workoutStats(w, set.ftp);
     const c = document.createElement('button'); c.type = 'button'; c.className = 'card' + (w.id === selWorkout ? ' sel' : ''); c._w = w;
-    c.innerHTML = `${eyebrow ? `<span class="eyebrow">${R.esc(eyebrow)}</span>` : ''}<h3>${R.esc(w.name)}</h3>${!eyebrow && w.desc ? `<p>${R.esc(w.desc)}</p>` : ''}<canvas></canvas><div class="meta"><span>${Math.round(st.dur / 60)}<i>min</i></span><span>${st.tss}<i>TSS</i></span><span>${st.steps}<i>bloques</i></span></div>${w.custom ? '<span class="del" role="button" aria-label="Borrar entrenamiento">×</span>' : ''}`;
+    c.innerHTML = `${eyebrow ? `<span class="eyebrow">${R.esc(eyebrow)}</span>` : ''}<h3>${R.esc(w.name)}</h3>${!eyebrow && w.desc ? `<p>${R.esc(w.desc)}</p>` : ''}${w.tip ? `<p class="tip">${R.esc(w.tip)}</p>` : ''}<canvas></canvas><div class="meta"><span>${Math.round(st.dur / 60)}<i>min</i></span><span>${st.tss}<i>TSS</i></span><span>${st.steps}<i>bloques</i></span></div>${w.custom ? '<span class="del" role="button" aria-label="Borrar entrenamiento">×</span>' : ''}`;
     c.addEventListener('click', e => {
       if (e.target.classList.contains('del')) {
         if (c.dataset.confirm) { R.store.set('customWorkouts', R.store.get('customWorkouts', []).filter(x => x.id !== w.id)); if (selWorkout === w.id) selWorkout = null; renderWorkouts(); }
@@ -101,34 +112,55 @@
     return c;
   }
   function renderWorkouts() {
-    const box = $('#workoutList'), all = R.allWorkouts(), P = R.PLAN;
+    const box = $('#workoutList'), all = R.allWorkouts(), plans = R.PLANS(), today = todayISO();
+    if (firstRender) {
+      firstRender = false;
+      const hoy = all.find(w => w.planId === 'coach' && w.date === today);
+      if (hoy) { selWorkout = hoy.id; selPlan = 'coach'; }
+    }
     if (!all.some(w => w.id === selWorkout)) selWorkout = (all.find(w => w.plan) || all[0]).id;
     const cur = all.find(w => w.id === selWorkout);
-    if (P && P.weeks.length) {
-      if (!P.weeks.some(wk => wk.n === selWeek)) selWeek = cur && cur.plan ? cur.week : P.weeks[0].n;
+    if (!plans.some(p => p.id === selPlan)) selPlan = cur && cur.plan ? cur.planId : plans.length ? plans[0].id : null;
+    const P = plans.find(p => p.id === selPlan);
+    if (P) {
+      if (P.id === 'coach' && coachAuto) selWeeks.coach = defaultWeek(P);
+      if (!P.weeks.some(wk => wk.n === selWeeks[P.id])) selWeeks[P.id] = cur && cur.plan && cur.planId === P.id ? cur.week : defaultWeek(P);
     }
     const wasOpen = !!(box.querySelector('details.others') || {}).open || (cur && !cur.plan);
     box.innerHTML = '';
     const plan = document.createElement('div'); plan.className = 'planbox';
-    if (P && P.weeks.length) {
+    if (plans.length > 1) {
+      const tabs = document.createElement('div'); tabs.className = 'weeks plans'; tabs.setAttribute('role', 'tablist');
+      plans.forEach(p => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (p.id === selPlan ? ' on' : '');
+        b.textContent = p.label || p.name;
+        b.addEventListener('click', () => { selPlan = p.id; R.store.set('planSel', p.id); renderWorkouts(); });
+        tabs.appendChild(b);
+      });
+      plan.appendChild(tabs);
+    }
+    if (P) {
+      const selWeek = selWeeks[P.id];
       const chips = document.createElement('div'); chips.className = 'weeks'; chips.setAttribute('role', 'tablist');
       P.weeks.forEach(wk => {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (wk.n === selWeek ? ' on' : '');
         b.innerHTML = `<b>S${wk.n}</b>${R.esc(wk.name)}`;
-        b.addEventListener('click', () => { selWeek = wk.n; R.store.set('planWeek', wk.n); renderWorkouts(); });
+        b.addEventListener('click', () => { selWeeks[P.id] = wk.n; if (P.id === 'coach') coachAuto = false; R.store.set('planWeeks', selWeeks); renderWorkouts(); });
         chips.appendChild(b);
       });
       plan.appendChild(chips);
       const list = document.createElement('div'); list.className = 'list';
       const wk = P.weeks.find(x => x.n === selWeek);
-      const planAll = R.planWorkouts();
+      const planAll = R.planWorkouts().filter(p => p.planId === P.id);
       wk.days.forEach(d => {
-        if (!d.workouts.length) {
+        const label = d.day + (d.date && d.date === today ? ' · hoy' : '');
+        if (!d.workouts || !d.workouts.length) {
           const n = document.createElement('div'); n.className = 'card note';
-          n.innerHTML = `<span class="eyebrow">${R.esc(d.day)}</span><h3>${R.esc(d.note || 'Descanso')}</h3><p>${d.note ? 'Sin archivo: usa Ruta libre y controla el pulso.' : ''}</p>`;
+          const txt = d.text != null ? d.text : d.note ? 'Sin archivo: usa Ruta libre y controla el pulso.' : '';
+          n.innerHTML = `<span class="eyebrow">${R.esc(label)}</span><h3>${R.esc(d.note || 'Descanso')}</h3><p>${R.esc(txt)}</p>`;
           list.appendChild(n); return;
         }
-        d.workouts.forEach(x => { const w = planAll.find(p => p.id === x.id); const c = workoutCard(w, d.day); list.appendChild(c); });
+        d.workouts.forEach(x => { const w = planAll.find(p => p.id === x.id); if (w) list.appendChild(workoutCard(w, label)); });
       });
       plan.appendChild(list);
       // Desplaza la fila de semanas hasta la elegida

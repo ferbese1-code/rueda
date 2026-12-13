@@ -121,6 +121,9 @@ h1 { font-family: var(--num); font-weight: 800; font-style: italic; font-size: 3
 .chip.on { background: var(--amber); border-color: var(--amber); color: var(--amber-ink); }
 .chip.on b { color: var(--amber-ink); }
 .planbox { display: flex; flex-direction: column; gap: 10px; }
+.weeks.plans { padding-bottom: 0; }
+.weeks.plans .chip { font-size: 13px; letter-spacing: .04em; }
+.card p.tip { color: var(--fg); opacity: .8; font-size: 13px; margin-top: 4px; }
 .card .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--amber); }
 .card.note { border-style: dashed; background: transparent; }
 .card.note h3 { color: var(--muted); }
@@ -1822,11 +1825,17 @@ R.saveFile = async (name, text, mime) => {
     throw new Error('Formato no reconocido. Usa .zwo, .erg o .mrc');
   };
 
-  /* Entrenamientos del plan (semana › día), con su semana y día para mostrarlos ordenados */
+  /* Planes por semanas: el del entrenador (src/entrenador.js) y el de Fernando de 2024 (src/plan.js) */
+  R.PLANS = () => [R.COACH, R.PLAN ? { ...R.PLAN, id: 'mine', label: 'Mi plan 2024' } : null].filter(P => P && P.weeks && P.weeks.length);
+
+  /* Entrenamientos de los planes (plan › semana › día). Un «ref» toma los pasos de un entrenamiento incorporado. */
   R.planWorkouts = () => {
-    const out = [], P = R.PLAN;
-    if (!P) return out;
-    P.weeks.forEach(wk => wk.days.forEach(d => d.workouts.forEach(w => out.push({ ...w, plan: true, week: wk.n, weekName: wk.name, day: d.day, desc: `Semana ${wk.n} · ${d.day}` }))));
+    const out = [];
+    R.PLANS().forEach(P => P.weeks.forEach(wk => wk.days.forEach(d => (d.workouts || []).forEach(w => {
+      const base = w.ref ? R.BUILTIN_WORKOUTS.find(b => b.id === w.ref) : null;
+      if (w.ref && !base) return;
+      out.push({ ...(base || {}), ...w, name: w.name || base.name, steps: w.steps || base.steps, plan: true, planId: P.id, week: wk.n, weekName: wk.name, day: d.day, date: d.date || '', desc: `Semana ${wk.n} · ${d.day}` });
+    }))));
     return out;
   };
   R.allWorkouts = () => R.planWorkouts().concat(R.BUILTIN_WORKOUTS, R.store.get('customWorkouts', []));
@@ -1836,6 +1845,45 @@ R.saveFile = async (name, text, mime) => {
 /* Plan de entrenamiento de Fernando, generado con tools/plan_from_zwo.py a partir de sus .zwo */
 window.R = window.R || {};
 R.PLAN = {"name":"Mi plan","weeks":[{"n":1,"name":"Pam3","days":[{"day":"Martes","note":"","workouts":[{"id":"p1-mar-0","name":"PAM - 10 - 6 x 2´ 100%P6´ z5","steps":[{"dur":300.0,"p1":0.5,"p2":0.5},{"dur":600.0,"p1":0.66,"p2":0.66},{"rep":2,"block":[{"dur":60.0,"p1":0.88,"p2":0.88},{"dur":120.0,"p1":0.55,"p2":0.55}]},{"rep":6,"block":[{"dur":120.0,"p1":1.05,"p2":1.05},{"dur":120.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.66,"p2":0.66},{"dur":300.0,"p1":0.6,"p2":0.4}]}]},{"day":"Miércoles","note":"","workouts":[{"id":"p1-mié-0","name":"Recuperacion miercoles","steps":[{"dur":3600.0,"p1":0.47,"p2":0.47}]}]},{"day":"Jueves","note":"","workouts":[{"id":"p1-jue-0","name":"TEMPO/FRC - 20 - 5 x (4´+30\")","steps":[{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":120.0,"p1":0.65,"p2":0.65},{"dur":120.0,"p1":0.7,"p2":0.7},{"dur":180.0,"p1":0.8,"p2":0.8},{"dur":120.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.8,"p2":0.8},{"dur":30.0,"p1":1.55,"p2":1.55},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.8,"p2":0.8},{"dur":30.0,"p1":1.55,"p2":1.55},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.8,"p2":0.8},{"dur":30.0,"p1":1.55,"p2":1.55},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.8,"p2":0.8},{"dur":30.0,"p1":1.55,"p2":1.55},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.8,"p2":0.8},{"dur":30.0,"p1":1.55,"p2":1.55},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.61,"p2":0.41}]}]},{"day":"Domingo","note":"","workouts":[{"id":"p1-dom-0","name":"1h - Z2 CV","steps":[{"rep":6,"block":[{"dur":300.0,"p1":0.53,"p2":0.53},{"dur":300.0,"p1":0.71,"p2":0.71}]}]}]}]},{"n":2,"name":"Pam4","days":[{"day":"Martes","note":"","workouts":[{"id":"p2-mar-0","name":"PAM - 10 - 6 x 2´30\" 100%P6´ z5","steps":[{"dur":300.0,"p1":0.5,"p2":0.5},{"dur":600.0,"p1":0.66,"p2":0.66},{"rep":2,"block":[{"dur":60.0,"p1":0.88,"p2":0.88},{"dur":120.0,"p1":0.55,"p2":0.55}]},{"rep":6,"block":[{"dur":150.0,"p1":1.1,"p2":1.1},{"dur":120.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.66,"p2":0.66},{"dur":300.0,"p1":0.6,"p2":0.4}]}]},{"day":"Miércoles","note":"","workouts":[{"id":"p2-mié-0","name":"50´ - Z2 CV","steps":[{"rep":5,"block":[{"dur":300.0,"p1":0.53,"p2":0.53},{"dur":300.0,"p1":0.71,"p2":0.71}]}]}]},{"day":"Jueves","note":"","workouts":[{"id":"p2-jue-0","name":"TEMPO/FRC - 20 - 5 x (4´+30\")","steps":[{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":120.0,"p1":0.65,"p2":0.65},{"dur":120.0,"p1":0.7,"p2":0.7},{"dur":180.0,"p1":0.8,"p2":0.8},{"dur":120.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.8,"p2":0.8},{"dur":30.0,"p1":1.65,"p2":1.65},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.8,"p2":0.8},{"dur":30.0,"p1":1.65,"p2":1.65},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.8,"p2":0.8},{"dur":30.0,"p1":1.65,"p2":1.65},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.8,"p2":0.8},{"dur":30.0,"p1":1.65,"p2":1.65},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.8,"p2":0.8},{"dur":30.0,"p1":1.65,"p2":1.65},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.61,"p2":0.41}]}]},{"day":"Domingo","note":"Rodaje libre · máx. 140 ppm","workouts":[]}]},{"n":3,"name":"Pam18","days":[{"day":"Martes","note":"","workouts":[{"id":"p3-mar-0","name":"PAM - 18 - 6 x (30\"+ 2´30\" 100%P6´ z5)","steps":[{"dur":300.0,"p1":0.5,"p2":0.5},{"dur":300.0,"p1":0.66,"p2":0.66},{"rep":2,"block":[{"dur":60.0,"p1":0.88,"p2":0.88},{"dur":120.0,"p1":0.55,"p2":0.55}]},{"dur":30.0,"p1":1.26,"p2":1.26},{"dur":150.0,"p1":1.13,"p2":1.13},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.26,"p2":1.26},{"dur":150.0,"p1":1.13,"p2":1.13},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.26,"p2":1.26},{"dur":150.0,"p1":1.13,"p2":1.13},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.26,"p2":1.26},{"dur":150.0,"p1":1.13,"p2":1.13},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.26,"p2":1.26},{"dur":150.0,"p1":1.13,"p2":1.13},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.26,"p2":1.26},{"dur":150.0,"p1":1.13,"p2":1.13},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":300.0,"p1":0.66,"p2":0.66},{"dur":300.0,"p1":0.6,"p2":0.4}]}]},{"day":"Miércoles","note":"","workouts":[{"id":"p3-mié-0","name":"Z2/3 - CV 3/3","steps":[{"dur":300.0,"p1":0.54,"p2":0.74},{"dur":180.0,"p1":0.71,"p2":0.71},{"dur":180.0,"p1":0.83,"p2":0.83},{"dur":60.0,"p1":0.48,"p2":0.48},{"dur":180.0,"p1":0.71,"p2":0.71},{"dur":180.0,"p1":0.83,"p2":0.83},{"dur":60.0,"p1":0.48,"p2":0.48},{"dur":180.0,"p1":0.71,"p2":0.71},{"dur":180.0,"p1":0.83,"p2":0.83},{"dur":60.0,"p1":0.48,"p2":0.48},{"dur":180.0,"p1":0.71,"p2":0.71},{"dur":180.0,"p1":0.83,"p2":0.83},{"dur":60.0,"p1":0.48,"p2":0.48},{"dur":180.0,"p1":0.71,"p2":0.71},{"dur":180.0,"p1":0.83,"p2":0.83},{"dur":60.0,"p1":0.48,"p2":0.48},{"dur":180.0,"p1":0.71,"p2":0.71},{"dur":180.0,"p1":0.83,"p2":0.83},{"dur":60.0,"p1":0.48,"p2":0.48},{"dur":240.0,"p1":0.74,"p2":0.54}]}]},{"day":"Jueves","note":"","workouts":[{"id":"p3-jue-0","name":"FRC - 2 x (4 x 1´ 130% r2:30\")","steps":[{"dur":600.0,"p1":0.6,"p2":0.6},{"rep":2,"block":[{"dur":120.0,"p1":0.8,"p2":0.8},{"dur":120.0,"p1":0.6,"p2":0.6}]},{"rep":4,"block":[{"dur":60.0,"p1":1.33,"p2":1.33},{"dur":150.0,"p1":0.53,"p2":0.53}]},{"dur":300.0,"p1":0.6,"p2":0.6},{"rep":4,"block":[{"dur":60.0,"p1":1.33,"p2":1.33},{"dur":150.0,"p1":0.53,"p2":0.53}]},{"dur":240.0,"p1":0.6,"p2":0.6},{"dur":180.0,"p1":0.5,"p2":0.3}]}]},{"day":"Domingo","note":"","workouts":[{"id":"p3-dom-0","name":"50´ - Z1/2 CV","steps":[{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47}]}]}]},{"n":4,"name":"Pam18","days":[{"day":"Martes","note":"","workouts":[{"id":"p4-mar-0","name":"PAM - 18 - 6 x (30\"+ 2´30\" 100%P6´ z5)","steps":[{"dur":300.0,"p1":0.5,"p2":0.5},{"dur":300.0,"p1":0.66,"p2":0.66},{"rep":2,"block":[{"dur":60.0,"p1":0.88,"p2":0.88},{"dur":120.0,"p1":0.55,"p2":0.55}]},{"dur":30.0,"p1":1.26,"p2":1.26},{"dur":150.0,"p1":1.15,"p2":1.15},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.26,"p2":1.26},{"dur":150.0,"p1":1.15,"p2":1.15},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.26,"p2":1.26},{"dur":150.0,"p1":1.15,"p2":1.15},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.26,"p2":1.26},{"dur":150.0,"p1":1.15,"p2":1.15},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.26,"p2":1.26},{"dur":150.0,"p1":1.15,"p2":1.15},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.26,"p2":1.26},{"dur":150.0,"p1":1.15,"p2":1.15},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":300.0,"p1":0.66,"p2":0.66},{"dur":300.0,"p1":0.6,"p2":0.4}]}]},{"day":"Miércoles","note":"","workouts":[{"id":"p4-mié-0","name":"50´ - Z1/2 CV","steps":[{"rep":5,"block":[{"dur":300.0,"p1":0.53,"p2":0.53},{"dur":300.0,"p1":0.68,"p2":0.68}]}]}]},{"day":"Jueves","note":"","workouts":[{"id":"p4-jue-0","name":"VO2max - 3 x (8 x 30\" PAM /20)","steps":[{"dur":300.0,"p1":0.53,"p2":0.73},{"dur":60.0,"p1":0.73,"p2":0.73},{"dur":60.0,"p1":0.78,"p2":0.78},{"dur":60.0,"p1":0.83,"p2":0.83},{"dur":60.0,"p1":0.88,"p2":0.88},{"dur":180.0,"p1":0.55,"p2":0.55},{"rep":8,"block":[{"dur":30.0,"p1":1.25,"p2":1.25},{"dur":20.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.55,"p2":0.55},{"rep":8,"block":[{"dur":30.0,"p1":1.25,"p2":1.25},{"dur":20.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.55,"p2":0.55},{"rep":8,"block":[{"dur":30.0,"p1":1.25,"p2":1.25},{"dur":20.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.6,"p2":0.4}]}]},{"day":"Domingo","note":"","workouts":[{"id":"p4-dom-0","name":"50´ - Z1/2 CV","steps":[{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47}]}]}]},{"n":6,"name":"PamX2","days":[{"day":"Martes","note":"","workouts":[{"id":"p6-mar-0","name":"PAM - 18 - 6 x (30\"+ 2´ z4 + 1´ 115% z5)","steps":[{"dur":300.0,"p1":0.5,"p2":0.5},{"dur":300.0,"p1":0.66,"p2":0.66},{"rep":2,"block":[{"dur":60.0,"p1":0.88,"p2":0.88},{"dur":120.0,"p1":0.55,"p2":0.55}]},{"dur":30.0,"p1":1.35,"p2":1.35},{"dur":120.0,"p1":0.96,"p2":0.96},{"dur":60.0,"p1":1.15,"p2":1.15},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.35,"p2":1.35},{"dur":120.0,"p1":0.96,"p2":0.96},{"dur":60.0,"p1":1.15,"p2":1.15},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.35,"p2":1.35},{"dur":120.0,"p1":0.96,"p2":0.96},{"dur":60.0,"p1":1.15,"p2":1.15},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.35,"p2":1.35},{"dur":120.0,"p1":0.96,"p2":0.96},{"dur":60.0,"p1":1.15,"p2":1.15},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.35,"p2":1.35},{"dur":120.0,"p1":0.96,"p2":0.96},{"dur":60.0,"p1":1.15,"p2":1.15},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.35,"p2":1.35},{"dur":120.0,"p1":0.96,"p2":0.96},{"dur":60.0,"p1":1.15,"p2":1.15},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":300.0,"p1":0.66,"p2":0.66},{"dur":300.0,"p1":0.6,"p2":0.4}]}]},{"day":"Miércoles","note":"","workouts":[{"id":"p6-mié-0","name":"VO2max - 3 x (10 x 30\" PAM /20)","steps":[{"dur":300.0,"p1":0.53,"p2":0.73},{"dur":60.0,"p1":0.73,"p2":0.73},{"dur":60.0,"p1":0.78,"p2":0.78},{"dur":60.0,"p1":0.83,"p2":0.83},{"dur":60.0,"p1":0.88,"p2":0.88},{"dur":180.0,"p1":0.55,"p2":0.55},{"rep":10,"block":[{"dur":30.0,"p1":1.25,"p2":1.25},{"dur":20.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.55,"p2":0.55},{"rep":10,"block":[{"dur":30.0,"p1":1.25,"p2":1.25},{"dur":20.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.55,"p2":0.55},{"rep":10,"block":[{"dur":30.0,"p1":1.25,"p2":1.25},{"dur":20.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.6,"p2":0.4}]}]},{"day":"Jueves","note":"","workouts":[{"id":"p6-jue-0","name":"Recovery Ride - 45´","steps":[{"dur":360.0,"p1":0.4,"p2":0.6},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.5,"p2":0.3}]}]},{"day":"Domingo","note":"","workouts":[{"id":"p6-dom-0","name":"Z2/3 - Continuo Variable 2/3","steps":[{"dur":300.0,"p1":0.35,"p2":0.55},{"rep":8,"block":[{"dur":120.0,"p1":0.83,"p2":0.83},{"dur":180.0,"p1":0.61,"p2":0.61}]},{"dur":300.0,"p1":0.45,"p2":0.45}]}]}]},{"n":7,"name":"Pam","days":[{"day":"Martes","note":"","workouts":[{"id":"p7-mar-0","name":"PAM - 24 - 6 x (30\"+ 3´ z4 + 1´ 115% z5)","steps":[{"dur":300.0,"p1":0.5,"p2":0.5},{"dur":300.0,"p1":0.66,"p2":0.66},{"rep":1,"block":[{"dur":60.0,"p1":0.88,"p2":0.88},{"dur":120.0,"p1":0.55,"p2":0.55}]},{"dur":30.0,"p1":1.35,"p2":1.35},{"dur":180.0,"p1":1.03,"p2":1.03},{"dur":60.0,"p1":1.15,"p2":1.15},{"dur":150.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.35,"p2":1.35},{"dur":180.0,"p1":1.03,"p2":1.03},{"dur":60.0,"p1":1.15,"p2":1.15},{"dur":150.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.35,"p2":1.35},{"dur":180.0,"p1":1.03,"p2":1.03},{"dur":60.0,"p1":1.15,"p2":1.15},{"dur":150.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.35,"p2":1.35},{"dur":180.0,"p1":1.03,"p2":1.03},{"dur":60.0,"p1":1.15,"p2":1.15},{"dur":150.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.35,"p2":1.35},{"dur":180.0,"p1":1.03,"p2":1.03},{"dur":60.0,"p1":1.15,"p2":1.15},{"dur":150.0,"p1":0.5,"p2":0.5},{"dur":30.0,"p1":1.35,"p2":1.35},{"dur":180.0,"p1":1.03,"p2":1.03},{"dur":60.0,"p1":1.15,"p2":1.15},{"dur":150.0,"p1":0.5,"p2":0.5},{"dur":300.0,"p1":0.66,"p2":0.66},{"dur":300.0,"p1":0.6,"p2":0.4}]}]},{"day":"Miércoles","note":"","workouts":[{"id":"p7-mié-0","name":"MLSS - 4 x 5´ (variable) /rec3´","steps":[{"dur":120.0,"p1":0.55,"p2":0.55},{"dur":120.0,"p1":0.64,"p2":0.64},{"dur":120.0,"p1":0.72,"p2":0.72},{"dur":300.0,"p1":0.55,"p2":0.55},{"dur":120.0,"p1":0.88,"p2":0.88},{"dur":60.0,"p1":0.93,"p2":0.93},{"dur":120.0,"p1":0.88,"p2":0.88},{"dur":180.0,"p1":0.53,"p2":0.53},{"dur":120.0,"p1":0.88,"p2":0.88},{"dur":60.0,"p1":0.93,"p2":0.93},{"dur":120.0,"p1":0.88,"p2":0.88},{"dur":180.0,"p1":0.53,"p2":0.53},{"dur":120.0,"p1":0.88,"p2":0.88},{"dur":60.0,"p1":0.93,"p2":0.93},{"dur":120.0,"p1":0.88,"p2":0.88},{"dur":180.0,"p1":0.53,"p2":0.53},{"dur":120.0,"p1":0.88,"p2":0.88},{"dur":60.0,"p1":0.93,"p2":0.93},{"dur":120.0,"p1":0.88,"p2":0.88},{"dur":180.0,"p1":0.53,"p2":0.53},{"dur":300.0,"p1":0.55,"p2":0.55},{"dur":360.0,"p1":0.55,"p2":0.35}]}]},{"day":"Jueves","note":"","workouts":[{"id":"p7-jue-0","name":"Recovery Ride - 45´","steps":[{"dur":360.0,"p1":0.4,"p2":0.6},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.6,"p2":0.6},{"dur":60.0,"p1":0.65,"p2":0.65},{"dur":60.0,"p1":0.55,"p2":0.55},{"dur":240.0,"p1":0.5,"p2":0.3}]}]},{"day":"Domingo","note":"","workouts":[{"id":"p7-dom-0","name":"50´ - Z1/2 CV","steps":[{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47}]}]}]},{"n":8,"name":"Anaeróbico s1","days":[{"day":"Martes","note":"","workouts":[{"id":"p8-mar-0","name":"PAM - 24 - 6 x (1´z5 + 2´30\" z4)","steps":[{"dur":300.0,"p1":0.5,"p2":0.5},{"dur":300.0,"p1":0.66,"p2":0.66},{"rep":1,"block":[{"dur":60.0,"p1":0.88,"p2":0.88},{"dur":120.0,"p1":0.55,"p2":0.55}]},{"dur":60.0,"p1":1.14,"p2":1.14},{"dur":150.0,"p1":1.03,"p2":1.03},{"dur":150.0,"p1":0.5,"p2":0.5},{"dur":60.0,"p1":1.14,"p2":1.14},{"dur":150.0,"p1":1.03,"p2":1.03},{"dur":150.0,"p1":0.5,"p2":0.5},{"dur":60.0,"p1":1.14,"p2":1.14},{"dur":150.0,"p1":1.03,"p2":1.03},{"dur":150.0,"p1":0.5,"p2":0.5},{"dur":60.0,"p1":1.14,"p2":1.14},{"dur":150.0,"p1":1.03,"p2":1.03},{"dur":150.0,"p1":0.5,"p2":0.5},{"dur":60.0,"p1":1.14,"p2":1.14},{"dur":150.0,"p1":1.03,"p2":1.03},{"dur":150.0,"p1":0.5,"p2":0.5},{"dur":60.0,"p1":1.14,"p2":1.14},{"dur":150.0,"p1":1.03,"p2":1.03},{"dur":150.0,"p1":0.5,"p2":0.5},{"dur":300.0,"p1":0.6,"p2":0.4}]}]},{"day":"Miércoles","note":"","workouts":[{"id":"p8-mié-0","name":"FTP - 3 x (8 x 30\" Z4 /15)","steps":[{"dur":300.0,"p1":0.53,"p2":0.73},{"dur":60.0,"p1":0.73,"p2":0.73},{"dur":60.0,"p1":0.78,"p2":0.78},{"dur":60.0,"p1":0.83,"p2":0.83},{"dur":60.0,"p1":0.88,"p2":0.88},{"dur":180.0,"p1":0.55,"p2":0.55},{"rep":8,"block":[{"dur":30.0,"p1":1.03,"p2":1.03},{"dur":15.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.55,"p2":0.55},{"rep":8,"block":[{"dur":30.0,"p1":1.03,"p2":1.03},{"dur":15.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.55,"p2":0.55},{"rep":8,"block":[{"dur":30.0,"p1":1.03,"p2":1.03},{"dur":15.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.55,"p2":0.55},{"dur":300.0,"p1":0.6,"p2":0.4}]}]},{"day":"Jueves","note":"","workouts":[{"id":"p8-jue-0","name":"Recovery Ride - 45´ + Activaciones 30\"","steps":[{"dur":300.0,"p1":0.4,"p2":0.6},{"dur":120.0,"p1":0.6,"p2":0.6},{"dur":120.0,"p1":0.65,"p2":0.65},{"dur":120.0,"p1":0.55,"p2":0.55},{"dur":120.0,"p1":0.6,"p2":0.6},{"dur":120.0,"p1":0.65,"p2":0.65},{"dur":120.0,"p1":0.55,"p2":0.55},{"rep":2,"block":[{"dur":30.0,"p1":1.14,"p2":1.14},{"dur":120.0,"p1":0.55,"p2":0.55}]},{"dur":120.0,"p1":0.6,"p2":0.6},{"dur":120.0,"p1":0.65,"p2":0.65},{"dur":120.0,"p1":0.55,"p2":0.55},{"dur":120.0,"p1":0.6,"p2":0.6},{"dur":120.0,"p1":0.65,"p2":0.65},{"dur":120.0,"p1":0.55,"p2":0.55},{"rep":2,"block":[{"dur":30.0,"p1":1.14,"p2":1.14},{"dur":120.0,"p1":0.55,"p2":0.55}]},{"dur":300.0,"p1":0.5,"p2":0.3}]}]},{"day":"Domingo","note":"","workouts":[{"id":"p8-dom-0","name":"50´ - Z1/2 CV","steps":[{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":180.0,"p1":0.55,"p2":0.55},{"dur":180.0,"p1":0.68,"p2":0.68},{"dur":60.0,"p1":0.47,"p2":0.47}]}]}]},{"n":9,"name":"Anaeróbico s2","days":[{"day":"Martes","note":"","workouts":[{"id":"p9-mar-0","name":"FTP - 2 x (8 x 30\" Z5 /15) + (8 x 40/20)","steps":[{"dur":300.0,"p1":0.53,"p2":0.73},{"dur":60.0,"p1":0.73,"p2":0.73},{"dur":60.0,"p1":0.78,"p2":0.78},{"dur":60.0,"p1":0.83,"p2":0.83},{"dur":60.0,"p1":0.88,"p2":0.88},{"dur":180.0,"p1":0.55,"p2":0.55},{"rep":10,"block":[{"dur":30.0,"p1":1.08,"p2":1.08},{"dur":15.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.55,"p2":0.55},{"rep":8,"block":[{"dur":40.0,"p1":1.03,"p2":1.03},{"dur":20.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.55,"p2":0.55},{"rep":10,"block":[{"dur":30.0,"p1":1.08,"p2":1.08},{"dur":15.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.55,"p2":0.55},{"dur":300.0,"p1":0.6,"p2":0.4}]}]},{"day":"Miércoles","note":"","workouts":[{"id":"p9-mié-0","name":"Z4b - 3 x 6´ microrest.","steps":[{"dur":300.0,"p1":0.38,"p2":0.58},{"dur":300.0,"p1":0.61,"p2":0.61},{"rep":3,"block":[{"dur":120.0,"p1":0.88,"p2":0.88},{"dur":30.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.58,"p2":0.58},{"rep":3,"block":[{"dur":180.0,"p1":0.88,"p2":0.88},{"dur":45.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.58,"p2":0.58},{"rep":3,"block":[{"dur":120.0,"p1":0.88,"p2":0.88},{"dur":30.0,"p1":0.5,"p2":0.5}]},{"dur":300.0,"p1":0.58,"p2":0.38}]}]},{"day":"Jueves","note":"","workouts":[{"id":"p9-jue-0","name":"Recovery Ride - 45´ + Activaciones 30\"","steps":[{"dur":300.0,"p1":0.4,"p2":0.6},{"dur":120.0,"p1":0.6,"p2":0.6},{"dur":120.0,"p1":0.65,"p2":0.65},{"dur":120.0,"p1":0.55,"p2":0.55},{"dur":120.0,"p1":0.6,"p2":0.6},{"dur":120.0,"p1":0.65,"p2":0.65},{"dur":120.0,"p1":0.55,"p2":0.55},{"rep":2,"block":[{"dur":30.0,"p1":1.14,"p2":1.14},{"dur":120.0,"p1":0.55,"p2":0.55}]},{"dur":120.0,"p1":0.6,"p2":0.6},{"dur":120.0,"p1":0.65,"p2":0.65},{"dur":120.0,"p1":0.55,"p2":0.55},{"dur":120.0,"p1":0.6,"p2":0.6},{"dur":120.0,"p1":0.65,"p2":0.65},{"dur":120.0,"p1":0.55,"p2":0.55},{"rep":2,"block":[{"dur":30.0,"p1":1.14,"p2":1.14},{"dur":120.0,"p1":0.55,"p2":0.55}]},{"dur":300.0,"p1":0.5,"p2":0.3}]}]},{"day":"Domingo","note":"","workouts":[{"id":"p9-dom-0","name":"50´ - Z1/2 CV","steps":[{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":120.0,"p1":0.63,"p2":0.63},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":120.0,"p1":0.63,"p2":0.63},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":120.0,"p1":0.63,"p2":0.63},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":120.0,"p1":0.63,"p2":0.63},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":120.0,"p1":0.63,"p2":0.63},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":120.0,"p1":0.63,"p2":0.63},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":120.0,"p1":0.63,"p2":0.63},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":120.0,"p1":0.63,"p2":0.63},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":120.0,"p1":0.63,"p2":0.63},{"dur":60.0,"p1":0.47,"p2":0.47},{"dur":120.0,"p1":0.5,"p2":0.5},{"dur":120.0,"p1":0.63,"p2":0.63},{"dur":60.0,"p1":0.47,"p2":0.47}]}]}]}]};
+
+'use strict';
+/* Plan del entrenador: una carpeta por semana (S1, S2…), de lunes a domingo, con sesiones de 60′ como máximo.
+   Cada día lleva sus entrenamientos: con pasos propios (en % del FTP; abs: true = vatios fijos)
+   o con ref al id de un entrenamiento incorporado (R.BUILTIN_WORKOUTS). «tip» es la nota del entrenador para ese día.
+   Los días sin entrenamiento llevan note (título) y text (detalle).
+   Para añadir una semana: copiar el bloque de la última y cambiar n, name, from, to, fechas y sesiones. */
+window.R = window.R || {};
+(function () {
+  const ss = (dur, p) => ({ dur, p1: p, p2: p });
+  const ramp = (dur, a, b) => ({ dur, p1: a, p2: b });
+  const rep = (n, block) => ({ rep: n, block });
+
+  const z2_50 = [ramp(300, 0.45, 0.65), ss(2400, 0.68), ramp(300, 0.60, 0.40)];
+
+  R.COACH = {
+    id: 'coach', label: 'Entrenador', name: 'Plan del entrenador',
+    weeks: [
+      {
+        n: 1, name: '14–20 dic', from: '2026-12-14', to: '2026-12-20',
+        days: [
+          { day: 'Lunes 14', date: '2026-12-14', workouts: [
+            { id: 'e1-lun', ref: 'cal-tacx-favero', tip: 'Antes, en Ajustes: FTP 228 y tu peso. Con los dos pedales y el pulsómetro. En ayunas, con agua.' }] },
+          { day: 'Martes 15', date: '2026-12-15', workouts: [
+            { id: 'e1-mar', ref: 'ss3x12', tip: 'Si anoche cenaste solo verdura y proteína, un plátano 15′ antes. Después, desayuno con proteína.' }] },
+          { day: 'Miércoles 16', date: '2026-12-16', workouts: [
+            { id: 'e1-mie', name: 'Fondo Z2 · 50′', steps: z2_50, tip: 'En ayunas. Suave de verdad: tienes que poder hablar.' }] },
+          { day: 'Jueves 17', date: '2026-12-17', workouts: [
+            { id: 'e1-jue', name: 'Sweet spot 2 × 15′ + 4 × 30″', steps: [ramp(480, 0.45, 0.70), ss(900, 0.90), ss(240, 0.55), ss(900, 0.90), ss(180, 0.55), rep(4, [ss(30, 1.20), ss(90, 0.55)]), ramp(240, 0.55, 0.40)],
+              tip: 'Sin tomar nada: la cena de ayer ya lleva hidratos. Los 30″ al 120 % mantienen la chispa. Después, desayuno con proteína.' }] },
+          { day: 'Viernes 18', date: '2026-12-18', note: 'Descanso', text: 'Sin bici.', workouts: [] },
+          { day: 'Sábado 19', date: '2026-12-19', note: 'Benidorm · descanso', text: 'Sin bici. Si al final sales con la grupeta, avísame y cambio la semana.', workouts: [] },
+          { day: 'Domingo 20', date: '2026-12-20', workouts: [
+            { id: 'e1-dom', name: 'Fondo Z2 · 50′', steps: z2_50, tip: 'Solo si vuelves a tiempo de Benidorm; si no, descanso.' }] }
+        ]
+      }
+    ]
+  };
+})();
 
 'use strict';
 /* Métricas de la salida, archivo TCX y conexión con Strava */
@@ -2255,11 +2303,22 @@ ${laps.join('\n')}
   }
 
   /* Lista de entrenamientos: tu plan por semanas y días, y debajo los demás (incorporados e importados) */
-  let selWeek = R.store.get('planWeek', null);
+  /* Plan elegido y semana elegida en cada plan. El del entrenador abre en la semana de hoy y con la sesión de hoy */
+  let selPlan = R.store.get('planSel', null);
+  const selWeeks = R.store.get('planWeeks', {});
+  if (selWeeks.mine == null && R.store.get('planWeek', null) != null) selWeeks.mine = R.store.get('planWeek', null);
+  let coachAuto = true, firstRender = true;
+  const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  function defaultWeek(P) {
+    const t = todayISO(), dated = P.weeks.filter(wk => wk.from);
+    if (!dated.length) return P.weeks[0].n;
+    const cur = dated.find(wk => wk.from <= t && t <= wk.to) || dated.find(wk => wk.from > t);
+    return (cur || dated[dated.length - 1]).n;
+  }
   function workoutCard(w, eyebrow) {
     const st = R.workoutStats(w, set.ftp);
     const c = document.createElement('button'); c.type = 'button'; c.className = 'card' + (w.id === selWorkout ? ' sel' : ''); c._w = w;
-    c.innerHTML = `${eyebrow ? `<span class="eyebrow">${R.esc(eyebrow)}</span>` : ''}<h3>${R.esc(w.name)}</h3>${!eyebrow && w.desc ? `<p>${R.esc(w.desc)}</p>` : ''}<canvas></canvas><div class="meta"><span>${Math.round(st.dur / 60)}<i>min</i></span><span>${st.tss}<i>TSS</i></span><span>${st.steps}<i>bloques</i></span></div>${w.custom ? '<span class="del" role="button" aria-label="Borrar entrenamiento">×</span>' : ''}`;
+    c.innerHTML = `${eyebrow ? `<span class="eyebrow">${R.esc(eyebrow)}</span>` : ''}<h3>${R.esc(w.name)}</h3>${!eyebrow && w.desc ? `<p>${R.esc(w.desc)}</p>` : ''}${w.tip ? `<p class="tip">${R.esc(w.tip)}</p>` : ''}<canvas></canvas><div class="meta"><span>${Math.round(st.dur / 60)}<i>min</i></span><span>${st.tss}<i>TSS</i></span><span>${st.steps}<i>bloques</i></span></div>${w.custom ? '<span class="del" role="button" aria-label="Borrar entrenamiento">×</span>' : ''}`;
     c.addEventListener('click', e => {
       if (e.target.classList.contains('del')) {
         if (c.dataset.confirm) { R.store.set('customWorkouts', R.store.get('customWorkouts', []).filter(x => x.id !== w.id)); if (selWorkout === w.id) selWorkout = null; renderWorkouts(); }
@@ -2271,34 +2330,55 @@ ${laps.join('\n')}
     return c;
   }
   function renderWorkouts() {
-    const box = $('#workoutList'), all = R.allWorkouts(), P = R.PLAN;
+    const box = $('#workoutList'), all = R.allWorkouts(), plans = R.PLANS(), today = todayISO();
+    if (firstRender) {
+      firstRender = false;
+      const hoy = all.find(w => w.planId === 'coach' && w.date === today);
+      if (hoy) { selWorkout = hoy.id; selPlan = 'coach'; }
+    }
     if (!all.some(w => w.id === selWorkout)) selWorkout = (all.find(w => w.plan) || all[0]).id;
     const cur = all.find(w => w.id === selWorkout);
-    if (P && P.weeks.length) {
-      if (!P.weeks.some(wk => wk.n === selWeek)) selWeek = cur && cur.plan ? cur.week : P.weeks[0].n;
+    if (!plans.some(p => p.id === selPlan)) selPlan = cur && cur.plan ? cur.planId : plans.length ? plans[0].id : null;
+    const P = plans.find(p => p.id === selPlan);
+    if (P) {
+      if (P.id === 'coach' && coachAuto) selWeeks.coach = defaultWeek(P);
+      if (!P.weeks.some(wk => wk.n === selWeeks[P.id])) selWeeks[P.id] = cur && cur.plan && cur.planId === P.id ? cur.week : defaultWeek(P);
     }
     const wasOpen = !!(box.querySelector('details.others') || {}).open || (cur && !cur.plan);
     box.innerHTML = '';
     const plan = document.createElement('div'); plan.className = 'planbox';
-    if (P && P.weeks.length) {
+    if (plans.length > 1) {
+      const tabs = document.createElement('div'); tabs.className = 'weeks plans'; tabs.setAttribute('role', 'tablist');
+      plans.forEach(p => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (p.id === selPlan ? ' on' : '');
+        b.textContent = p.label || p.name;
+        b.addEventListener('click', () => { selPlan = p.id; R.store.set('planSel', p.id); renderWorkouts(); });
+        tabs.appendChild(b);
+      });
+      plan.appendChild(tabs);
+    }
+    if (P) {
+      const selWeek = selWeeks[P.id];
       const chips = document.createElement('div'); chips.className = 'weeks'; chips.setAttribute('role', 'tablist');
       P.weeks.forEach(wk => {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (wk.n === selWeek ? ' on' : '');
         b.innerHTML = `<b>S${wk.n}</b>${R.esc(wk.name)}`;
-        b.addEventListener('click', () => { selWeek = wk.n; R.store.set('planWeek', wk.n); renderWorkouts(); });
+        b.addEventListener('click', () => { selWeeks[P.id] = wk.n; if (P.id === 'coach') coachAuto = false; R.store.set('planWeeks', selWeeks); renderWorkouts(); });
         chips.appendChild(b);
       });
       plan.appendChild(chips);
       const list = document.createElement('div'); list.className = 'list';
       const wk = P.weeks.find(x => x.n === selWeek);
-      const planAll = R.planWorkouts();
+      const planAll = R.planWorkouts().filter(p => p.planId === P.id);
       wk.days.forEach(d => {
-        if (!d.workouts.length) {
+        const label = d.day + (d.date && d.date === today ? ' · hoy' : '');
+        if (!d.workouts || !d.workouts.length) {
           const n = document.createElement('div'); n.className = 'card note';
-          n.innerHTML = `<span class="eyebrow">${R.esc(d.day)}</span><h3>${R.esc(d.note || 'Descanso')}</h3><p>${d.note ? 'Sin archivo: usa Ruta libre y controla el pulso.' : ''}</p>`;
+          const txt = d.text != null ? d.text : d.note ? 'Sin archivo: usa Ruta libre y controla el pulso.' : '';
+          n.innerHTML = `<span class="eyebrow">${R.esc(label)}</span><h3>${R.esc(d.note || 'Descanso')}</h3><p>${R.esc(txt)}</p>`;
           list.appendChild(n); return;
         }
-        d.workouts.forEach(x => { const w = planAll.find(p => p.id === x.id); const c = workoutCard(w, d.day); list.appendChild(c); });
+        d.workouts.forEach(x => { const w = planAll.find(p => p.id === x.id); if (w) list.appendChild(workoutCard(w, label)); });
       });
       plan.appendChild(list);
       // Desplaza la fila de semanas hasta la elegida

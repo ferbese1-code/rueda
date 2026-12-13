@@ -153,11 +153,17 @@
     throw new Error('Formato no reconocido. Usa .zwo, .erg o .mrc');
   };
 
-  /* Entrenamientos del plan (semana › día), con su semana y día para mostrarlos ordenados */
+  /* Planes por semanas: el del entrenador (src/entrenador.js) y el de Fernando de 2024 (src/plan.js) */
+  R.PLANS = () => [R.COACH, R.PLAN ? { ...R.PLAN, id: 'mine', label: 'Mi plan 2024' } : null].filter(P => P && P.weeks && P.weeks.length);
+
+  /* Entrenamientos de los planes (plan › semana › día). Un «ref» toma los pasos de un entrenamiento incorporado. */
   R.planWorkouts = () => {
-    const out = [], P = R.PLAN;
-    if (!P) return out;
-    P.weeks.forEach(wk => wk.days.forEach(d => d.workouts.forEach(w => out.push({ ...w, plan: true, week: wk.n, weekName: wk.name, day: d.day, desc: `Semana ${wk.n} · ${d.day}` }))));
+    const out = [];
+    R.PLANS().forEach(P => P.weeks.forEach(wk => wk.days.forEach(d => (d.workouts || []).forEach(w => {
+      const base = w.ref ? R.BUILTIN_WORKOUTS.find(b => b.id === w.ref) : null;
+      if (w.ref && !base) return;
+      out.push({ ...(base || {}), ...w, name: w.name || base.name, steps: w.steps || base.steps, plan: true, planId: P.id, week: wk.n, weekName: wk.name, day: d.day, date: d.date || '', desc: `Semana ${wk.n} · ${d.day}` });
+    }))));
     return out;
   };
   R.allWorkouts = () => R.planWorkouts().concat(R.BUILTIN_WORKOUTS, R.store.get('customWorkouts', []));

@@ -1,0 +1,38 @@
+'use strict';
+/* Plan del entrenador: una carpeta por semana (S1, S2…), de lunes a domingo, con sesiones de 60′ como máximo.
+   Cada día lleva sus entrenamientos: con pasos propios (en % del FTP; abs: true = vatios fijos)
+   o con ref al id de un entrenamiento incorporado (R.BUILTIN_WORKOUTS). «tip» es la nota del entrenador para ese día.
+   Los días sin entrenamiento llevan note (título) y text (detalle).
+   Para añadir una semana: copiar el bloque de la última y cambiar n, name, from, to, fechas y sesiones. */
+window.R = window.R || {};
+(function () {
+  const ss = (dur, p) => ({ dur, p1: p, p2: p });
+  const ramp = (dur, a, b) => ({ dur, p1: a, p2: b });
+  const rep = (n, block) => ({ rep: n, block });
+
+  const z2_50 = [ramp(300, 0.45, 0.65), ss(2400, 0.68), ramp(300, 0.60, 0.40)];
+
+  R.COACH = {
+    id: 'coach', label: 'Entrenador', name: 'Plan del entrenador',
+    weeks: [
+      {
+        n: 1, name: '14–20 dic', from: '2026-12-14', to: '2026-12-20',
+        days: [
+          { day: 'Lunes 14', date: '2026-12-14', workouts: [
+            { id: 'e1-lun', ref: 'cal-tacx-favero', tip: 'Antes, en Ajustes: FTP 228 y tu peso. Con los dos pedales y el pulsómetro. En ayunas, con agua.' }] },
+          { day: 'Martes 15', date: '2026-12-15', workouts: [
+            { id: 'e1-mar', ref: 'ss3x12', tip: 'Si anoche cenaste solo verdura y proteína, un plátano 15′ antes. Después, desayuno con proteína.' }] },
+          { day: 'Miércoles 16', date: '2026-12-16', workouts: [
+            { id: 'e1-mie', name: 'Fondo Z2 · 50′', steps: z2_50, tip: 'En ayunas. Suave de verdad: tienes que poder hablar.' }] },
+          { day: 'Jueves 17', date: '2026-12-17', workouts: [
+            { id: 'e1-jue', name: 'Sweet spot 2 × 15′ + 4 × 30″', steps: [ramp(480, 0.45, 0.70), ss(900, 0.90), ss(240, 0.55), ss(900, 0.90), ss(180, 0.55), rep(4, [ss(30, 1.20), ss(90, 0.55)]), ramp(240, 0.55, 0.40)],
+              tip: 'Sin tomar nada: la cena de ayer ya lleva hidratos. Los 30″ al 120 % mantienen la chispa. Después, desayuno con proteína.' }] },
+          { day: 'Viernes 18', date: '2026-12-18', note: 'Descanso', text: 'Sin bici.', workouts: [] },
+          { day: 'Sábado 19', date: '2026-12-19', note: 'Benidorm · descanso', text: 'Sin bici. Si al final sales con la grupeta, avísame y cambio la semana.', workouts: [] },
+          { day: 'Domingo 20', date: '2026-12-20', workouts: [
+            { id: 'e1-dom', name: 'Fondo Z2 · 50′', steps: z2_50, tip: 'Solo si vuelves a tiempo de Benidorm; si no, descanso.' }] }
+        ]
+      }
+    ]
+  };
+})();

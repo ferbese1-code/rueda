@@ -8,6 +8,10 @@ App web tipo Zwift para el rodillo Tacx: mundo 3D, entrenamientos en modo ERG, r
 - Conecta el rodillo (FTMS o FE-C de Tacx), y si quieres el pulsómetro y los pedales Assioma.
 - Sin rodillo: activa **Modo prueba**.
 
+## Planes
+- **Entrenador** (`src/entrenador.js`): una carpeta por semana (S1, S2…), de lunes a domingo, con la nota del día. Al abrir, la app elige la semana y la sesión de hoy.
+- **Mi plan 2024** (`src/plan.js`): los .zwo de TrainingPeaks, generados con `tools/plan_from_zwo.py`.
+
 ## Strava
 1. Crea una aplicación en https://www.strava.com/settings/api
 2. En «Authorization Callback Domain» pon el dominio de la app (p. ej. `usuario.github.io`).
