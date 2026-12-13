@@ -293,17 +293,35 @@ ${laps.join('\n')}
     }
     if (!j.activity_id) throw new Error('Strava sigue procesando. Mírala en Strava en unos minutos.');
     const out = { activityId: String(j.activity_id), url: 'https://www.strava.com/activities/' + j.activity_id };
-    if (S.cfg().hidden) { onStatus && onStatus('Ocultando en Strava…'); out.hidden = await S.hide(out.activityId); }
+    if (S.cfg().hidden) {
+      onStatus && onStatus('Ocultando en Strava…');
+      const h = await S.hide(out.activityId); out.hidden = h.ok; if (!h.ok) out.hideError = h.error;
+    }
     return out;
   };
 
   /* Oculta la actividad del inicio de tus seguidores y de los clubes ("silenciar" en Strava).
-     La API de Strava no deja ponerla en "Solo tú": eso depende de la visibilidad por defecto de tu cuenta. */
+     La API de Strava no deja ponerla en "Solo tú": eso depende de la visibilidad por defecto de tu cuenta.
+     Devuelve { ok, error } con el motivo si Strava no lo acepta. */
   S.hide = async activityId => {
-    try {
-      const tok = await S.token();
-      const res = await fetch(API + '/activities/' + activityId, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok }, body: new URLSearchParams({ hide_from_home: 'true' }) });
-      return res.ok;
-    } catch (e) { return false; }
+    let last = '';
+    for (let i = 0; i < 3; i++) {
+      if (i) await R.sleep(i * 3000);
+      try {
+        const tok = await S.token();
+        const json = i !== 1; // 1.º y 3.º intento en JSON (lo documentado); el 2.º como formulario
+        const res = await fetch(API + '/activities/' + activityId, {
+          method: 'PUT',
+          headers: json ? { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' } : { Authorization: 'Bearer ' + tok },
+          body: json ? JSON.stringify({ hide_from_home: true }) : new URLSearchParams({ hide_from_home: 'true' })
+        });
+        const j = await res.json().catch(() => ({}));
+        if (res.ok && j.hide_from_home !== false) return { ok: true };
+        if (res.ok) last = 'aceptó el cambio pero no la ha silenciado';
+        else if (res.status === 401 || res.status === 403) { last = 'no da permiso para cambiar actividades: desconecta y vuelve a conectar Strava, dejando marcado subir actividades'; break; }
+        else last = 'respondió ' + res.status + (j.message ? ' (' + j.message + ')' : '');
+      } catch (e) { last = 'no deja hacer este cambio desde el navegador'; }
+    }
+    return { ok: false, error: last };
   };
 })();

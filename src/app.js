@@ -614,7 +614,7 @@
   }
   function renderUploadState(msg) {
     const r = current, btn = $('#sStrava'), st = $('#sUp');
-    if (r.strava) { btn.textContent = 'Ver en Strava'; btn.disabled = false; st.innerHTML = `Subida a Strava${r.strava.duplicate ? ' (ya existía)' : r.strava.hidden ? ' y oculta' : r.strava.hidden === false ? ' (no se pudo ocultar)' : ''}: <a href="${r.strava.url}" target="_blank" rel="noopener">abrir actividad</a>`; return; }
+    if (r.strava) { btn.textContent = 'Ver en Strava'; btn.disabled = false; st.innerHTML = `Subida a Strava${r.strava.duplicate ? ' (ya existía)' : r.strava.hidden ? ' y oculta' : r.strava.hidden === false ? ` (no se pudo ocultar: ${R.esc(r.strava.hideError || 'sin respuesta')})` : ''}: <a href="${r.strava.url}" target="_blank" rel="noopener">abrir actividad</a>`; return; }
     btn.textContent = R.strava.connected() ? 'Subir a Strava' : 'Conectar Strava'; btn.disabled = false;
     st.textContent = msg || (R.strava.connected() ? '' : 'Conecta Strava en Ajustes para subir tus salidas.');
   }
@@ -784,22 +784,45 @@
 
   /* Subir de una vez a Strava todas las salidas que aún no están */
   let syncing = false;
-  function renderHistSync(list, msg) {
-    const box = $('#histSync'), pend = list.filter(r => !r.strava);
+  function renderHistSync(list, msg, hideMsg) {
+    const box = $('#histSync'), S = R.strava, conn = S.connected();
+    const pend = list.filter(r => !r.strava);
     const pendD = R.misDatos.activo() ? list.filter(r => !(r.datos && r.datos.ok)) : [];
-    const datosHtml = pendD.length ? `<div class="row"><b>${pendD.length} sin enviar a tus datos</b><button type="button" class="ghost" id="hsDatos"${syncing ? ' disabled' : ''}>Enviar ${pendD.length === 1 ? 'la' : 'las ' + pendD.length}</button><span class="muted small" id="hsDSt"></span></div>` : '';
-    const bindD = () => { const b = $('#hsDatos'); if (b) b.onclick = () => syncDatos(pendD); };
-    if (!pend.length && !msg) { box.hidden = !datosHtml; box.innerHTML = datosHtml; bindD(); return; }
-    box.hidden = false;
-    if (!R.strava.connected()) {
-      box.innerHTML = (pend.length ? `<b>${pend.length} ${pend.length === 1 ? 'salida' : 'salidas'} sin subir a Strava</b><span class="muted small">Conecta Strava en Ajustes para subirlas todas de una vez.</span>` : '') + datosHtml;
-      bindD();
-      return;
+    const sinOcultar = conn && S.cfg().hidden ? list.filter(r => r.strava && r.strava.activityId && r.strava.hidden !== true) : [];
+    const plural = (n, a, b) => (n === 1 ? a : b);
+    let html = '';
+    if (pend.length || msg) {
+      html += conn
+        ? `<b>${msg || `${pend.length} ${plural(pend.length, 'salida', 'salidas')} sin subir a Strava`}</b>
+           <div class="row">${pend.length ? `<button type="button" class="strava" id="hsGo"${syncing ? ' disabled' : ''}>Subir ${plural(pend.length, 'la', 'las ' + pend.length)} a Strava</button>` : ''}<span class="muted small" id="hsSt"></span></div>`
+        : `<b>${pend.length} ${plural(pend.length, 'salida', 'salidas')} sin subir a Strava</b><span class="muted small">Conecta Strava en Ajustes para subirlas todas de una vez.</span>`;
     }
-    box.innerHTML = `<b id="hsTitle">${msg || `${pend.length} ${pend.length === 1 ? 'salida' : 'salidas'} sin subir a Strava`}</b>
-      <div class="row">${pend.length ? `<button type="button" class="strava" id="hsGo"${syncing ? ' disabled' : ''}>Subir ${pend.length === 1 ? 'la' : 'las ' + pend.length} a Strava</button>` : ''}<span class="muted small" id="hsSt"></span></div>`;
-    box.innerHTML += datosHtml; bindD();
+    if (sinOcultar.length || hideMsg) {
+      const err = sinOcultar.map(r => r.strava.hideError).find(Boolean);
+      html += `<div class="row"><b>${hideMsg || `${sinOcultar.length} ${plural(sinOcultar.length, 'subida sin ocultar', 'subidas sin ocultar')} en Strava`}</b>${sinOcultar.length ? `<button type="button" class="ghost" id="hsHide"${syncing ? ' disabled' : ''}>Ocultar${plural(sinOcultar.length, 'la', 'las')}</button>` : ''}<span class="muted small" id="hsHSt"></span></div>${err && !hideMsg ? `<span class="muted small">Último aviso de Strava: ${R.esc(err)}</span>` : ''}`;
+    }
+    if (pendD.length) html += `<div class="row"><b>${pendD.length} sin enviar a tus datos</b><button type="button" class="ghost" id="hsDatos"${syncing ? ' disabled' : ''}>Enviar ${plural(pendD.length, 'la', 'las ' + pendD.length)}</button><span class="muted small" id="hsDSt"></span></div>`;
+    box.hidden = !html; box.innerHTML = html;
     const go = $('#hsGo'); if (go) go.onclick = () => syncAll(pend);
+    const hb = $('#hsHide'); if (hb) hb.onclick = () => hideAll(sinOcultar);
+    const db = $('#hsDatos'); if (db) db.onclick = () => syncDatos(pendD);
+  }
+  async function hideAll(rides) {
+    if (syncing) return; syncing = true;
+    const hb = $('#hsHide'); if (hb) hb.disabled = true;
+    let ok = 0, lastErr = '';
+    for (let i = 0; i < rides.length; i++) {
+      const r = rides[i], st = $('#hsHSt'); if (st) st.textContent = `${i + 1} de ${rides.length}…`;
+      const h = await R.strava.hide(r.strava.activityId);
+      r.strava = { ...r.strava, hidden: h.ok, hideError: h.ok ? undefined : h.error };
+      await R.idb.put(r);
+      if (h.ok) ok++; else { lastErr = h.error; if (/permiso|navegador/i.test(h.error)) break; }
+    }
+    syncing = false;
+    const msg = lastErr ? `Ocultadas ${ok}. Strava dice: ${lastErr}` : `Ocultadas ${ok} en Strava`;
+    R.toast(msg, lastErr ? 'bad' : 'ok');
+    await openHistory();
+    renderHistSync((await R.idb.all()).filter(r => !r.partial && r.summary), null, msg);
   }
   async function syncDatos(pend) {
     if (syncing) return; syncing = true;
