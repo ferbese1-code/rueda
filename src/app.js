@@ -600,7 +600,7 @@
   }
   function renderUploadState(msg) {
     const r = current, btn = $('#sStrava'), st = $('#sUp');
-    if (r.strava) { btn.textContent = 'Ver en Strava'; btn.disabled = false; st.innerHTML = `Subida a Strava${r.strava.duplicate ? ' (ya existía)' : ''}: <a href="${r.strava.url}" target="_blank" rel="noopener">abrir actividad</a>`; return; }
+    if (r.strava) { btn.textContent = 'Ver en Strava'; btn.disabled = false; st.innerHTML = `Subida a Strava${r.strava.duplicate ? ' (ya existía)' : r.strava.hidden ? ' y oculta' : r.strava.hidden === false ? ' (no se pudo ocultar)' : ''}: <a href="${r.strava.url}" target="_blank" rel="noopener">abrir actividad</a>`; return; }
     btn.textContent = R.strava.connected() ? 'Subir a Strava' : 'Conectar Strava'; btn.disabled = false;
     st.textContent = msg || (R.strava.connected() ? '' : 'Conecta Strava en Ajustes para subir tus salidas.');
   }
@@ -666,8 +666,10 @@
     if (S.connected()) {
       box.innerHTML = `${iframeNote}<div class="row"><b>Conectado${c.athlete ? ' como ' + R.esc(c.athlete.name) : ''}</b></div>
         <label class="switch"><input type="checkbox" id="stAuto" ${c.autoUpload ? 'checked' : ''}><span></span>Subir automáticamente al terminar</label>
+        <label class="switch"><input type="checkbox" id="stHide" ${c.hidden ? 'checked' : ''}><span></span>Subirlas ocultas (no salen en el inicio de tus seguidores)</label>
         <div class="row"><button type="button" class="ghost" id="stOff">Desconectar Strava</button></div>`;
       $('#stAuto').onchange = e => { S.save({ ...S.cfg(), autoUpload: e.target.checked }); };
+      $('#stHide').onchange = e => { S.save({ ...S.cfg(), hidden: e.target.checked }); };
       $('#stOff').onclick = () => { S.disconnect(); renderStrava(); R.toast('Strava desconectado'); };
       return;
     }

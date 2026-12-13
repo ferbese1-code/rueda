@@ -129,7 +129,7 @@ ${laps.join('\n')}
   /* ---------- Strava ---------- */
   const S = R.strava = {};
   const AUTH = 'https://www.strava.com/oauth/authorize', TOKEN = 'https://www.strava.com/oauth/token', API = 'https://www.strava.com/api/v3';
-  S.cfg = () => R.store.get('strava', { clientId: '', clientSecret: '', autoUpload: true });
+  S.cfg = () => ({ hidden: true, ...R.store.get('strava', { clientId: '', clientSecret: '', autoUpload: true }) });
   S.save = c => R.store.set('strava', c);
   S.connected = () => { const c = S.cfg(); return !!(c.refreshToken && c.clientId); };
   S.redirectUri = () => location.origin + location.pathname;
@@ -228,6 +228,18 @@ ${laps.join('\n')}
       throw new Error(dup ? 'Esta salida ya estaba en Strava' : j.error.replace(/<[^>]+>/g, ''));
     }
     if (!j.activity_id) throw new Error('Strava sigue procesando. Mírala en Strava en unos minutos.');
-    return { activityId: String(j.activity_id), url: 'https://www.strava.com/activities/' + j.activity_id };
+    const out = { activityId: String(j.activity_id), url: 'https://www.strava.com/activities/' + j.activity_id };
+    if (S.cfg().hidden) { onStatus && onStatus('Ocultando en Strava…'); out.hidden = await S.hide(out.activityId); }
+    return out;
+  };
+
+  /* Oculta la actividad del inicio de tus seguidores y de los clubes ("silenciar" en Strava).
+     La API de Strava no deja ponerla en "Solo tú": eso depende de la visibilidad por defecto de tu cuenta. */
+  S.hide = async activityId => {
+    try {
+      const tok = await S.token();
+      const res = await fetch(API + '/activities/' + activityId, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok }, body: new URLSearchParams({ hide_from_home: 'true' }) });
+      return res.ok;
+    } catch (e) { return false; }
   };
 })();

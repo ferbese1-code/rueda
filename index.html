@@ -1913,7 +1913,7 @@ ${laps.join('\n')}
   /* ---------- Strava ---------- */
   const S = R.strava = {};
   const AUTH = 'https://www.strava.com/oauth/authorize', TOKEN = 'https://www.strava.com/oauth/token', API = 'https://www.strava.com/api/v3';
-  S.cfg = () => R.store.get('strava', { clientId: '', clientSecret: '', autoUpload: true });
+  S.cfg = () => ({ hidden: true, ...R.store.get('strava', { clientId: '', clientSecret: '', autoUpload: true }) });
   S.save = c => R.store.set('strava', c);
   S.connected = () => { const c = S.cfg(); return !!(c.refreshToken && c.clientId); };
   S.redirectUri = () => location.origin + location.pathname;
@@ -2012,7 +2012,19 @@ ${laps.join('\n')}
       throw new Error(dup ? 'Esta salida ya estaba en Strava' : j.error.replace(/<[^>]+>/g, ''));
     }
     if (!j.activity_id) throw new Error('Strava sigue procesando. Mírala en Strava en unos minutos.');
-    return { activityId: String(j.activity_id), url: 'https://www.strava.com/activities/' + j.activity_id };
+    const out = { activityId: String(j.activity_id), url: 'https://www.strava.com/activities/' + j.activity_id };
+    if (S.cfg().hidden) { onStatus && onStatus('Ocultando en Strava…'); out.hidden = await S.hide(out.activityId); }
+    return out;
+  };
+
+  /* Oculta la actividad del inicio de tus seguidores y de los clubes ("silenciar" en Strava).
+     La API de Strava no deja ponerla en "Solo tú": eso depende de la visibilidad por defecto de tu cuenta. */
+  S.hide = async activityId => {
+    try {
+      const tok = await S.token();
+      const res = await fetch(API + '/activities/' + activityId, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok }, body: new URLSearchParams({ hide_from_home: 'true' }) });
+      return res.ok;
+    } catch (e) { return false; }
   };
 })();
 
@@ -2618,7 +2630,7 @@ ${laps.join('\n')}
   }
   function renderUploadState(msg) {
     const r = current, btn = $('#sStrava'), st = $('#sUp');
-    if (r.strava) { btn.textContent = 'Ver en Strava'; btn.disabled = false; st.innerHTML = `Subida a Strava${r.strava.duplicate ? ' (ya existía)' : ''}: <a href="${r.strava.url}" target="_blank" rel="noopener">abrir actividad</a>`; return; }
+    if (r.strava) { btn.textContent = 'Ver en Strava'; btn.disabled = false; st.innerHTML = `Subida a Strava${r.strava.duplicate ? ' (ya existía)' : r.strava.hidden ? ' y oculta' : r.strava.hidden === false ? ' (no se pudo ocultar)' : ''}: <a href="${r.strava.url}" target="_blank" rel="noopener">abrir actividad</a>`; return; }
     btn.textContent = R.strava.connected() ? 'Subir a Strava' : 'Conectar Strava'; btn.disabled = false;
     st.textContent = msg || (R.strava.connected() ? '' : 'Conecta Strava en Ajustes para subir tus salidas.');
   }
@@ -2684,8 +2696,10 @@ ${laps.join('\n')}
     if (S.connected()) {
       box.innerHTML = `${iframeNote}<div class="row"><b>Conectado${c.athlete ? ' como ' + R.esc(c.athlete.name) : ''}</b></div>
         <label class="switch"><input type="checkbox" id="stAuto" ${c.autoUpload ? 'checked' : ''}><span></span>Subir automáticamente al terminar</label>
+        <label class="switch"><input type="checkbox" id="stHide" ${c.hidden ? 'checked' : ''}><span></span>Subirlas ocultas (no salen en el inicio de tus seguidores)</label>
         <div class="row"><button type="button" class="ghost" id="stOff">Desconectar Strava</button></div>`;
       $('#stAuto').onchange = e => { S.save({ ...S.cfg(), autoUpload: e.target.checked }); };
+      $('#stHide').onchange = e => { S.save({ ...S.cfg(), hidden: e.target.checked }); };
       $('#stOff').onclick = () => { S.disconnect(); renderStrava(); R.toast('Strava desconectado'); };
       return;
     }
