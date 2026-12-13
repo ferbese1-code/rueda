@@ -51,7 +51,13 @@ b { font-weight: 700; }
 .mark { width: 42px; height: 42px; color: var(--amber); }
 h1 { font-family: var(--num); font-weight: 800; font-style: italic; font-size: 38px; line-height: .95; margin: 0; letter-spacing: .01em; text-transform: uppercase; }
 .sub { margin: 2px 0 0; color: var(--muted); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
-.topnav { display: flex; gap: 8px; }
+.topnav { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.profbtn { display: inline-flex; align-items: baseline; gap: 6px; }
+.proflist { display: flex; flex-direction: column; gap: 8px; }
+.proflist button { text-align: left; padding: 14px 16px; font-size: 17px; display: flex; justify-content: space-between; align-items: center; }
+.proflist button.on { border-color: var(--accent, #f5b301); }
+.profadd { display: flex; gap: 8px; }
+.profadd input { flex: 1; min-width: 0; background: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 10px; color: var(--fg); font: inherit; }
 .label { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
 .block { display: flex; flex-direction: column; gap: 12px; }
 .notice { background: var(--ink-2); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; line-height: 1.45; font-size: 14px; }

@@ -53,12 +53,32 @@ const bus = {};
 R.on = (n, f) => { (bus[n] = bus[n] || []).push(f); };
 R.emit = (n, ...a) => { (bus[n] || []).forEach(f => { try { f(...a); } catch (e) { console.error(e); } }); };
 
-/* localStorage seguro */
+/* Perfiles (ciclistas): cada uno guarda aparte ajustes, Strava, envíos e historial.
+   El perfil principal ('main') usa las claves de siempre, así lo que ya había sigue siendo suyo. */
+const PGLOBAL = new Set(['profile', 'profiles']);
+R.profile = (() => { try { const v = localStorage.getItem('rueda.profile'); return v ? JSON.parse(v) : 'main'; } catch (e) { return 'main'; } })();
+const pkey = (k, pid = R.profile) => (PGLOBAL.has(k) || pid === 'main' ? 'rueda.' : `rueda.@${pid}.`) + k;
+
+/* localStorage seguro (por perfil) */
 R.store = {
-  get(k, d) { try { const v = localStorage.getItem('rueda.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('rueda.' + k, JSON.stringify(v)); } catch (e) { /* sin almacenamiento */ } },
-  del(k) { try { localStorage.removeItem('rueda.' + k); } catch (e) { /* nada */ } }
+  get(k, d, pid) { try { const v = localStorage.getItem(pkey(k, pid)); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v, pid) { try { localStorage.setItem(pkey(k, pid), JSON.stringify(v)); } catch (e) { /* sin almacenamiento */ } },
+  del(k, pid) { try { localStorage.removeItem(pkey(k, pid)); } catch (e) { /* nada */ } }
 };
+R.profiles = () => {
+  const list = R.store.get('profiles', null);
+  if (Array.isArray(list) && list.length) return list;
+  return [{ id: 'main', name: (R.store.get('settings', {}, 'main').name) || 'Fernando' }];
+};
+R.saveProfiles = list => R.store.set('profiles', list);
+R.addProfile = name => {
+  const list = R.profiles(), id = 'p' + Date.now().toString(36);
+  list.push({ id, name }); R.saveProfiles(list);
+  R.store.set('settings', { name }, id);
+  return id;
+};
+R.renameProfile = (id, name) => { const list = R.profiles(); const p = list.find(x => x.id === id); if (p) { p.name = name; R.saveProfiles(list); } };
+R.switchProfile = id => { R.store.set('profile', id); try { sessionStorage.setItem('rueda.picked', '1'); } catch (e) { /* nada */ } location.reload(); };
 
 /* IndexedDB para las salidas (pueden ocupar bastante) */
 R.idb = (() => {
@@ -83,14 +103,26 @@ R.idb = (() => {
     }));
   }
   const byDate = (a, b) => b.start - a.start;
+  // Cada salida lleva su perfil; la salida en curso ('live') se guarda aparte para cada perfil
+  const lid = id => (id === 'live' && R.profile !== 'main' ? 'live@' + R.profile : id);
+  const mine = r => r && (r.profile || 'main') === R.profile;
   return {
-    async put(o) { try { await tx('readwrite', s => s.put(o)); } catch (e) { mem.set(o.id, o); } },
-    async get(id) { try { const r = await tx('readonly', s => s.get(id)); return r || mem.get(id); } catch (e) { return mem.get(id); } },
-    async all() {
-      try { const r = await tx('readonly', s => s.getAll()); return (r || []).concat([...mem.values()]).sort(byDate); }
-      catch (e) { return [...mem.values()].sort(byDate); }
+    async put(o) {
+      o = { ...o, id: lid(o.id), profile: o.profile || R.profile };
+      try { await tx('readwrite', s => s.put(o)); } catch (e) { mem.set(o.id, o); }
     },
-    async del(id) { mem.delete(id); try { await tx('readwrite', s => s.delete(id)); } catch (e) { /* nada */ } }
+    async get(id) {
+      id = lid(id);
+      let r; try { r = await tx('readonly', s => s.get(id)); } catch (e) { /* nada */ }
+      r = r || mem.get(id);
+      return mine(r) ? r : undefined;
+    },
+    async all() {
+      let r = [];
+      try { r = (await tx('readonly', s => s.getAll())) || []; } catch (e) { /* nada */ }
+      return r.concat([...mem.values()]).filter(mine).sort(byDate);
+    },
+    async del(id) { id = lid(id); mem.delete(id); try { await tx('readwrite', s => s.delete(id)); } catch (e) { /* nada */ } }
   };
 })();
 

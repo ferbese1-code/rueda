@@ -9,6 +9,7 @@
         <div><h1>Rueda</h1><p class="sub">Rodillo virtual</p></div>
       </div>
       <nav class="topnav">
+        <button class="ghost profbtn" id="btnProfile" type="button" title="Cambiar de ciclista"><span class="muted small">Ciclista</span> <b id="profName">—</b></button>
         <button class="ghost" id="btnHistory" type="button">Historial</button>
         <button class="ghost" id="btnSettings" type="button">Ajustes</button>
       </nav>
@@ -181,6 +182,16 @@
     <div class="row"><button type="button" class="ghost" id="bleLogCopy">Copiar registro</button></div>
     <h4 class="label">Datos</h4>
     <p class="muted small">Todo se guarda solo en este navegador. Las salidas quedan en el historial aunque no se suban.</p>
+  </div>
+</div>
+
+<!-- ============ CICLISTAS (PERFILES) ============ -->
+<div class="sheet" id="profiles" hidden>
+  <div class="sheetbox narrow">
+    <header class="sheethead"><h3>¿Quién pedalea?</h3><button type="button" class="ghost" id="profClose">Cerrar</button></header>
+    <div id="profList" class="proflist"></div>
+    <div class="profadd"><input type="text" id="profNew" placeholder="Nombre, p. ej. Papá" maxlength="24" autocomplete="off"><button type="button" class="ghost" id="profAdd">Añadir</button></div>
+    <p class="muted small">Cada ciclista tiene su FTP, su peso, su historial y sus envíos. Lo de uno nunca se sube a la cuenta de otro. Al cambiar, hay que volver a conectar el rodillo.</p>
   </div>
 </div>
 

@@ -654,7 +654,7 @@
   function bindSettings() {
     const num = (id, key, lo, hi) => $(id).addEventListener('change', e => { const v = parseFloat(e.target.value); if (v >= lo && v <= hi) { set[key] = v; saveSet(); renderWorkouts(); } else e.target.value = set[key]; });
     num('#fFtp', 'ftp', 80, 600); num('#fKg', 'weight', 35, 150); num('#fBike', 'bike', 5, 20);
-    $('#fName').addEventListener('change', e => { set.name = e.target.value.trim().slice(0, 24) || 'Tú'; saveSet(); });
+    $('#fName').addEventListener('change', e => { set.name = e.target.value.trim().slice(0, 24) || 'Tú'; saveSet(); if (R.store.get('profiles', null)) R.renameProfile(R.profile, set.name); renderProfileBtn(); });
     $('#fJersey').addEventListener('change', e => { set.jersey = e.target.value; saveSet(); if (glReady) W.setPlayerJersey(); });
     $('#fDiff').addEventListener('change', e => { set.difficulty = parseInt(e.target.value, 10); saveSet(); });
     $('#fQuality').addEventListener('change', e => { set.quality = e.target.value; saveSet(); });
@@ -691,6 +691,41 @@
     $('#stId').onchange = persist; $('#stSecret').onchange = persist;
     $('#stGo').onclick = () => { persist(); try { S.authorize(); } catch (e) { R.toast(e.message, 'bad'); } };
     $('#stPasteGo').onclick = async () => { persist(); try { await S.fromPasted($('#stPaste').value); R.toast('Strava conectado', 'ok'); renderStrava(); } catch (e) { R.toast(e.message, 'bad'); } };
+  }
+
+  /* ---------- Ciclistas (perfiles) ---------- */
+  function renderProfileBtn() { const me = R.profiles().find(x => x.id === R.profile); $('#profName').textContent = me ? me.name : set.name; }
+  function openProfiles(asking) {
+    const list = R.profiles(), box = $('#profList');
+    box.innerHTML = '';
+    list.forEach(pf => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost' + (pf.id === R.profile ? ' on' : '');
+      b.innerHTML = `<b>${R.esc(pf.name)}</b><span class="muted small">${pf.id === R.profile ? 'ahora' : ''}</span>`;
+      b.onclick = () => {
+        if (pf.id === R.profile) { try { sessionStorage.setItem('rueda.picked', '1'); } catch (e) { /* nada */ } $('#profiles').hidden = true; return; }
+        R.switchProfile(pf.id);
+      };
+      box.appendChild(b);
+    });
+    $('#profClose').hidden = !!asking;
+    $('#profNew').value = '';
+    $('#profiles').hidden = false;
+  }
+  function bindProfiles() {
+    $('#btnProfile').onclick = () => openProfiles(false);
+    $('#profClose').onclick = () => { $('#profiles').hidden = true; };
+    $('#profAdd').onclick = () => {
+      const name = $('#profNew').value.trim().slice(0, 24);
+      if (!name) { R.toast('Escribe el nombre del ciclista', 'bad'); return; }
+      if (R.profiles().length === 1 && !R.store.get('profiles', null)) R.saveProfiles(R.profiles()); // guarda el principal con su nombre
+      const id = R.addProfile(name);
+      R.toast(`Ciclista «${name}» creado. Pon su FTP y su peso en Ajustes.`, 'ok');
+      R.switchProfile(id);
+    };
+    renderProfileBtn();
+    // Con más de un ciclista, al abrir la app se pregunta quién pedalea (una vez por sesión)
+    let picked = false; try { picked = sessionStorage.getItem('rueda.picked') === '1'; } catch (e) { /* nada */ }
+    if (R.profiles().length > 1 && !picked && !new URLSearchParams(location.search).has('code')) openProfiles(true);
   }
 
   /* ---------- Historial ---------- */
@@ -801,7 +836,7 @@
     $('#btnStart').onclick = startRide;
     $('#btnSettings').onclick = openSettings; $('#setClose').onclick = () => { $('#settings').hidden = true; renderStartInfo(); };
     $('#btnHistory').onclick = openHistory; $('#histClose').onclick = () => { $('#history').hidden = true; };
-    bindSettings();
+    bindSettings(); bindProfiles();
     const showLog = () => { const b = $('#bleLogBox'); if (b) b.textContent = R.bleLog.length ? R.bleLog.join('\n') : 'Sin actividad todavía.'; };
     R.on('blelog', showLog);
     $('#bleLogCopy').onclick = async () => {

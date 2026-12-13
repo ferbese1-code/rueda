@@ -66,7 +66,13 @@ b { font-weight: 700; }
 .mark { width: 42px; height: 42px; color: var(--amber); }
 h1 { font-family: var(--num); font-weight: 800; font-style: italic; font-size: 38px; line-height: .95; margin: 0; letter-spacing: .01em; text-transform: uppercase; }
 .sub { margin: 2px 0 0; color: var(--muted); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
-.topnav { display: flex; gap: 8px; }
+.topnav { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.profbtn { display: inline-flex; align-items: baseline; gap: 6px; }
+.proflist { display: flex; flex-direction: column; gap: 8px; }
+.proflist button { text-align: left; padding: 14px 16px; font-size: 17px; display: flex; justify-content: space-between; align-items: center; }
+.proflist button.on { border-color: var(--accent, #f5b301); }
+.profadd { display: flex; gap: 8px; }
+.profadd input { flex: 1; min-width: 0; background: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 10px; color: var(--fg); font: inherit; }
 .label { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
 .block { display: flex; flex-direction: column; gap: 12px; }
 .notice { background: var(--ink-2); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; line-height: 1.45; font-size: 14px; }
@@ -320,6 +326,7 @@ details.others .list { margin-top: 8px; }
         <div><h1>Rueda</h1><p class="sub">Rodillo virtual</p></div>
       </div>
       <nav class="topnav">
+        <button class="ghost profbtn" id="btnProfile" type="button" title="Cambiar de ciclista"><span class="muted small">Ciclista</span> <b id="profName">—</b></button>
         <button class="ghost" id="btnHistory" type="button">Historial</button>
         <button class="ghost" id="btnSettings" type="button">Ajustes</button>
       </nav>
@@ -495,6 +502,16 @@ details.others .list { margin-top: 8px; }
   </div>
 </div>
 
+<!-- ============ CICLISTAS (PERFILES) ============ -->
+<div class="sheet" id="profiles" hidden>
+  <div class="sheetbox narrow">
+    <header class="sheethead"><h3>¿Quién pedalea?</h3><button type="button" class="ghost" id="profClose">Cerrar</button></header>
+    <div id="profList" class="proflist"></div>
+    <div class="profadd"><input type="text" id="profNew" placeholder="Nombre, p. ej. Papá" maxlength="24" autocomplete="off"><button type="button" class="ghost" id="profAdd">Añadir</button></div>
+    <p class="muted small">Cada ciclista tiene su FTP, su peso, su historial y sus envíos. Lo de uno nunca se sube a la cuenta de otro. Al cambiar, hay que volver a conectar el rodillo.</p>
+  </div>
+</div>
+
 <!-- ============ HISTORIAL ============ -->
 <div class="sheet full" id="history" hidden>
   <div class="sheetbox">
@@ -561,12 +578,32 @@ const bus = {};
 R.on = (n, f) => { (bus[n] = bus[n] || []).push(f); };
 R.emit = (n, ...a) => { (bus[n] || []).forEach(f => { try { f(...a); } catch (e) { console.error(e); } }); };
 
-/* localStorage seguro */
+/* Perfiles (ciclistas): cada uno guarda aparte ajustes, Strava, envíos e historial.
+   El perfil principal ('main') usa las claves de siempre, así lo que ya había sigue siendo suyo. */
+const PGLOBAL = new Set(['profile', 'profiles']);
+R.profile = (() => { try { const v = localStorage.getItem('rueda.profile'); return v ? JSON.parse(v) : 'main'; } catch (e) { return 'main'; } })();
+const pkey = (k, pid = R.profile) => (PGLOBAL.has(k) || pid === 'main' ? 'rueda.' : `rueda.@${pid}.`) + k;
+
+/* localStorage seguro (por perfil) */
 R.store = {
-  get(k, d) { try { const v = localStorage.getItem('rueda.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('rueda.' + k, JSON.stringify(v)); } catch (e) { /* sin almacenamiento */ } },
-  del(k) { try { localStorage.removeItem('rueda.' + k); } catch (e) { /* nada */ } }
+  get(k, d, pid) { try { const v = localStorage.getItem(pkey(k, pid)); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v, pid) { try { localStorage.setItem(pkey(k, pid), JSON.stringify(v)); } catch (e) { /* sin almacenamiento */ } },
+  del(k, pid) { try { localStorage.removeItem(pkey(k, pid)); } catch (e) { /* nada */ } }
 };
+R.profiles = () => {
+  const list = R.store.get('profiles', null);
+  if (Array.isArray(list) && list.length) return list;
+  return [{ id: 'main', name: (R.store.get('settings', {}, 'main').name) || 'Fernando' }];
+};
+R.saveProfiles = list => R.store.set('profiles', list);
+R.addProfile = name => {
+  const list = R.profiles(), id = 'p' + Date.now().toString(36);
+  list.push({ id, name }); R.saveProfiles(list);
+  R.store.set('settings', { name }, id);
+  return id;
+};
+R.renameProfile = (id, name) => { const list = R.profiles(); const p = list.find(x => x.id === id); if (p) { p.name = name; R.saveProfiles(list); } };
+R.switchProfile = id => { R.store.set('profile', id); try { sessionStorage.setItem('rueda.picked', '1'); } catch (e) { /* nada */ } location.reload(); };
 
 /* IndexedDB para las salidas (pueden ocupar bastante) */
 R.idb = (() => {
@@ -591,14 +628,26 @@ R.idb = (() => {
     }));
   }
   const byDate = (a, b) => b.start - a.start;
+  // Cada salida lleva su perfil; la salida en curso ('live') se guarda aparte para cada perfil
+  const lid = id => (id === 'live' && R.profile !== 'main' ? 'live@' + R.profile : id);
+  const mine = r => r && (r.profile || 'main') === R.profile;
   return {
-    async put(o) { try { await tx('readwrite', s => s.put(o)); } catch (e) { mem.set(o.id, o); } },
-    async get(id) { try { const r = await tx('readonly', s => s.get(id)); return r || mem.get(id); } catch (e) { return mem.get(id); } },
-    async all() {
-      try { const r = await tx('readonly', s => s.getAll()); return (r || []).concat([...mem.values()]).sort(byDate); }
-      catch (e) { return [...mem.values()].sort(byDate); }
+    async put(o) {
+      o = { ...o, id: lid(o.id), profile: o.profile || R.profile };
+      try { await tx('readwrite', s => s.put(o)); } catch (e) { mem.set(o.id, o); }
     },
-    async del(id) { mem.delete(id); try { await tx('readwrite', s => s.delete(id)); } catch (e) { /* nada */ } }
+    async get(id) {
+      id = lid(id);
+      let r; try { r = await tx('readonly', s => s.get(id)); } catch (e) { /* nada */ }
+      r = r || mem.get(id);
+      return mine(r) ? r : undefined;
+    },
+    async all() {
+      let r = [];
+      try { r = (await tx('readonly', s => s.getAll())) || []; } catch (e) { /* nada */ }
+      return r.concat([...mem.values()]).filter(mine).sort(byDate);
+    },
+    async del(id) { id = lid(id); mem.delete(id); try { await tx('readwrite', s => s.delete(id)); } catch (e) { /* nada */ } }
   };
 })();
 
@@ -2684,7 +2733,7 @@ ${laps.join('\n')}
   function bindSettings() {
     const num = (id, key, lo, hi) => $(id).addEventListener('change', e => { const v = parseFloat(e.target.value); if (v >= lo && v <= hi) { set[key] = v; saveSet(); renderWorkouts(); } else e.target.value = set[key]; });
     num('#fFtp', 'ftp', 80, 600); num('#fKg', 'weight', 35, 150); num('#fBike', 'bike', 5, 20);
-    $('#fName').addEventListener('change', e => { set.name = e.target.value.trim().slice(0, 24) || 'Tú'; saveSet(); });
+    $('#fName').addEventListener('change', e => { set.name = e.target.value.trim().slice(0, 24) || 'Tú'; saveSet(); if (R.store.get('profiles', null)) R.renameProfile(R.profile, set.name); renderProfileBtn(); });
     $('#fJersey').addEventListener('change', e => { set.jersey = e.target.value; saveSet(); if (glReady) W.setPlayerJersey(); });
     $('#fDiff').addEventListener('change', e => { set.difficulty = parseInt(e.target.value, 10); saveSet(); });
     $('#fQuality').addEventListener('change', e => { set.quality = e.target.value; saveSet(); });
@@ -2721,6 +2770,41 @@ ${laps.join('\n')}
     $('#stId').onchange = persist; $('#stSecret').onchange = persist;
     $('#stGo').onclick = () => { persist(); try { S.authorize(); } catch (e) { R.toast(e.message, 'bad'); } };
     $('#stPasteGo').onclick = async () => { persist(); try { await S.fromPasted($('#stPaste').value); R.toast('Strava conectado', 'ok'); renderStrava(); } catch (e) { R.toast(e.message, 'bad'); } };
+  }
+
+  /* ---------- Ciclistas (perfiles) ---------- */
+  function renderProfileBtn() { const me = R.profiles().find(x => x.id === R.profile); $('#profName').textContent = me ? me.name : set.name; }
+  function openProfiles(asking) {
+    const list = R.profiles(), box = $('#profList');
+    box.innerHTML = '';
+    list.forEach(pf => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost' + (pf.id === R.profile ? ' on' : '');
+      b.innerHTML = `<b>${R.esc(pf.name)}</b><span class="muted small">${pf.id === R.profile ? 'ahora' : ''}</span>`;
+      b.onclick = () => {
+        if (pf.id === R.profile) { try { sessionStorage.setItem('rueda.picked', '1'); } catch (e) { /* nada */ } $('#profiles').hidden = true; return; }
+        R.switchProfile(pf.id);
+      };
+      box.appendChild(b);
+    });
+    $('#profClose').hidden = !!asking;
+    $('#profNew').value = '';
+    $('#profiles').hidden = false;
+  }
+  function bindProfiles() {
+    $('#btnProfile').onclick = () => openProfiles(false);
+    $('#profClose').onclick = () => { $('#profiles').hidden = true; };
+    $('#profAdd').onclick = () => {
+      const name = $('#profNew').value.trim().slice(0, 24);
+      if (!name) { R.toast('Escribe el nombre del ciclista', 'bad'); return; }
+      if (R.profiles().length === 1 && !R.store.get('profiles', null)) R.saveProfiles(R.profiles()); // guarda el principal con su nombre
+      const id = R.addProfile(name);
+      R.toast(`Ciclista «${name}» creado. Pon su FTP y su peso en Ajustes.`, 'ok');
+      R.switchProfile(id);
+    };
+    renderProfileBtn();
+    // Con más de un ciclista, al abrir la app se pregunta quién pedalea (una vez por sesión)
+    let picked = false; try { picked = sessionStorage.getItem('rueda.picked') === '1'; } catch (e) { /* nada */ }
+    if (R.profiles().length > 1 && !picked && !new URLSearchParams(location.search).has('code')) openProfiles(true);
   }
 
   /* ---------- Historial ---------- */
@@ -2831,7 +2915,7 @@ ${laps.join('\n')}
     $('#btnStart').onclick = startRide;
     $('#btnSettings').onclick = openSettings; $('#setClose').onclick = () => { $('#settings').hidden = true; renderStartInfo(); };
     $('#btnHistory').onclick = openHistory; $('#histClose').onclick = () => { $('#history').hidden = true; };
-    bindSettings();
+    bindSettings(); bindProfiles();
     const showLog = () => { const b = $('#bleLogBox'); if (b) b.textContent = R.bleLog.length ? R.bleLog.join('\n') : 'Sin actividad todavía.'; };
     R.on('blelog', showLog);
     $('#bleLogCopy').onclick = async () => {
