@@ -1686,7 +1686,7 @@ R.saveFile = async (name, text, mime) => {
     { id: 'vo2130', name: 'VO2 · 130 % FTP', desc: 'Tres series progresivas: 20/40, 30/30, 40/20, 50/10 y 60″', steps: [ramp(600, 0.40, 0.65), ss(120, 0.40), rep(3, [ss(20, 1.3), ss(40, 0.3), ss(30, 1.3), ss(30, 0.3), ss(40, 1.3), ss(20, 0.3), ss(50, 1.3), ss(10, 0.3), ss(60, 1.3), ss(300, 0.40)])] },
     { id: 'ss3x12', name: 'Sweet spot · 3 × 12′', desc: 'Tres bloques al 90 % con 5′ de recuperación', steps: [ramp(600, 0.45, 0.70), rep(3, [ss(720, 0.90), ss(300, 0.55)]), ramp(300, 0.55, 0.40)] },
     { id: 'z2-60', name: 'Fondo Z2 · 60′', desc: 'Una hora continua en zona 2', steps: [ramp(300, 0.45, 0.65), ss(3000, 0.68), ramp(300, 0.60, 0.40)] },
-    { id: 'cal-tacx-favero', name: 'Calibración Tacx–Favero · 60′', desc: 'Con los pedales conectados: 5′ a 120, 150, 180 y 210 W fijos y luego Z2. Compara lo que marcan rodillo y pedales', test: 'cal', steps: [ramp(300, 0.45, 0.65), ssW(300, 120), ssW(300, 150), ssW(300, 180), ssW(300, 210), ss(1800, 0.68), ramp(300, 0.60, 0.40)] },
+    { id: 'cal-tacx-favero', name: 'Calibración Tacx–Favero · 46′', desc: 'Con los pedales conectados: 5′ a 120, 150, 180 y 210 W fijos y luego 16′ en Z2. Compara lo que marcan rodillo y pedales', test: 'cal', steps: [ramp(300, 0.45, 0.65), ssW(300, 120), ssW(300, 150), ssW(300, 180), ssW(300, 210), ss(960, 0.68), ramp(300, 0.60, 0.40)] },
     { id: 'ramp', name: 'Test de rampa', desc: '+20 W cada minuto hasta no poder. FTP ≈ 75 % del mejor minuto', test: 'ramp', steps: rampTest }
   ];
 
