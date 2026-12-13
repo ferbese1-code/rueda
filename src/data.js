@@ -3,8 +3,10 @@
 (function () {
   const R = window.R;
 
-  /* Muestras a 1 Hz guardadas en columnas: t (s desde el inicio), p, c, hr, v (km/h), d (m), alt (m) */
-  R.newSamples = () => ({ t: [], p: [], c: [], hr: [], v: [], d: [], alt: [] });
+  /* Muestras a 1 Hz guardadas en columnas: t (s desde el inicio), p, c, hr, v (km/h), d (m), alt (m),
+     pp (potencia de los pedales Favero, 0 si no hay), tg (vatios objetivo, 0 si libre) y k (bloque del entrenamiento, -1 si no hay).
+     Las salidas antiguas no tienen pp, tg ni k. */
+  R.newSamples = () => ({ t: [], p: [], c: [], hr: [], v: [], d: [], alt: [], pp: [], tg: [], k: [] });
 
   R.metrics = (S, ftp) => {
     const n = S.p.length;
@@ -28,38 +30,98 @@
     m.tss = ftp ? (n * m.np * m.ifac) / (ftp * 3600) * 100 : 0;
     const best = w => { if (n < w) return 0; let s = 0, b = 0; for (let i = 0; i < n; i++) { s += S.p[i]; if (i >= w) s -= S.p[i - w]; if (i >= w - 1) b = Math.max(b, s / w); } return b; };
     m.best60 = best(60); m.best300 = best(300); m.best1200 = best(1200);
+    // Rodillo frente a pedales: solo los segundos en que los dos marcan potencia
+    const PP = S.pp || [];
+    let sT = 0, sF = 0, nF = 0;
+    for (let i = 0; i < n; i++) if (PP[i] > 30 && S.p[i] > 30) { sT += S.p[i]; sF += PP[i]; nF++; }
+    m.pedN = nF; m.pedAvg = nF ? sF / nF : 0; m.pedTrainerAvg = nF ? sT / nF : 0; m.pedDiff = sF ? sT / sF - 1 : 0;
     return m;
   };
 
-  const iso = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
-  R.tcx = ride => {
-    const S = ride.samples, n = S.p.length, m = ride.summary || R.metrics(S, ride.ftp);
-    const pts = [];
+  /* Bloques del entrenamiento a partir de la columna k: duración, objetivo y medias de rodillo, pedales y pulso */
+  R.rideBlocks = S => {
+    const K = S.k || [], n = S.p.length, out = [];
+    if (!K.length) return out;
+    let cur = null;
+    const close = () => {
+      if (!cur) return;
+      const avg = (arr, pos) => { let s = 0, c = 0; for (let i = cur.i0; i <= cur.i1; i++) { const v = arr ? arr[i] : 0; if (!pos || v > 0) { s += v || 0; c++; } } return c ? s / c : 0; };
+      out.push({ k: cur.k, i0: cur.i0, i1: cur.i1, dur: cur.i1 - cur.i0 + 1, tg: avg(S.tg, false), p: avg(S.p, false), pp: avg(S.pp, true), hr: avg(S.hr, true) });
+      cur = null;
+    };
     for (let i = 0; i < n; i++) {
+      const k = K[i] == null ? -1 : K[i];
+      if (!cur || cur.k !== k) { close(); cur = { k, i0: i, i1: i }; } else cur.i1 = i;
+    }
+    close();
+    return out;
+  };
+
+  const iso = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  /* TCX con una vuelta (lap) por bloque del entrenamiento: así Strava guarda la media de cada bloque */
+  R.tcx = ride => {
+    const S = ride.samples, n = S.p.length;
+    const point = i => {
       let tp = `<Trackpoint><Time>${iso(ride.start + S.t[i] * 1000)}</Time><AltitudeMeters>${S.alt[i].toFixed(1)}</AltitudeMeters><DistanceMeters>${S.d[i].toFixed(1)}</DistanceMeters>`;
       if (S.hr[i] > 0) tp += `<HeartRateBpm><Value>${Math.round(S.hr[i])}</Value></HeartRateBpm>`;
       tp += `<Cadence>${Math.min(254, Math.round(S.c[i]))}</Cadence>`;
       tp += `<Extensions><ns3:TPX><ns3:Speed>${(S.v[i] / 3.6).toFixed(2)}</ns3:Speed><ns3:Watts>${Math.round(S.p[i])}</ns3:Watts></ns3:TPX></Extensions></Trackpoint>`;
-      pts.push(tp);
+      return tp;
+    };
+    // Vueltas: los bloques del entrenamiento (los de menos de 5 s se juntan con el siguiente) o una sola
+    let ranges = R.rideBlocks(S).map(b => [b.i0, b.i1]);
+    const merged = [];
+    for (const r of ranges) {
+      if (merged.length && merged[merged.length - 1][1] - merged[merged.length - 1][0] + 1 < 5) merged[merged.length - 1][1] = r[1];
+      else merged.push([r[0], r[1]]);
     }
-    const hrBlock = m.avgHr ? `<AverageHeartRateBpm><Value>${Math.round(m.avgHr)}</Value></AverageHeartRateBpm><MaximumHeartRateBpm><Value>${Math.round(m.maxHr)}</Value></MaximumHeartRateBpm>` : '';
+    if (merged.length > 1 && merged[merged.length - 1][1] - merged[merged.length - 1][0] + 1 < 5) { const last = merged.pop(); merged[merged.length - 1][1] = last[1]; }
+    ranges = merged.length ? merged : [[0, n - 1]];
+    const laps = ranges.map(([a, b]) => {
+      let sp = 0, sh = 0, nh = 0, mh = 0, sc = 0, nc = 0;
+      for (let i = a; i <= b; i++) { sp += S.p[i]; if (S.hr[i] > 0) { sh += S.hr[i]; nh++; mh = Math.max(mh, S.hr[i]); } if (S.c[i] > 0) { sc += S.c[i]; nc++; } }
+      const dist = S.d[b] - (a ? S.d[a - 1] : 0), secs = b - a + 1;
+      const hrBlock = nh ? `<AverageHeartRateBpm><Value>${Math.round(sh / nh)}</Value></AverageHeartRateBpm><MaximumHeartRateBpm><Value>${Math.round(mh)}</Value></MaximumHeartRateBpm>` : '';
+      const pts = []; for (let i = a; i <= b; i++) pts.push(point(i));
+      return `<Lap StartTime="${iso(ride.start + S.t[a] * 1000)}"><TotalTimeSeconds>${secs}</TotalTimeSeconds><DistanceMeters>${Math.max(0, dist).toFixed(1)}</DistanceMeters><Calories>${Math.round(sp / 1000)}</Calories>${hrBlock}<Intensity>Active</Intensity><Cadence>${Math.round(nc ? sc / nc : 0)}</Cadence><TriggerMethod>Manual</TriggerMethod>
+<Track>
+${pts.join('\n')}
+</Track></Lap>`;
+    });
     return `<?xml version="1.0" encoding="UTF-8"?>
 <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <Activities><Activity Sport="Biking"><Id>${iso(ride.start)}</Id>
-<Lap StartTime="${iso(ride.start)}"><TotalTimeSeconds>${n}</TotalTimeSeconds><DistanceMeters>${(m.dist || 0).toFixed(1)}</DistanceMeters><Calories>${Math.round(m.kj)}</Calories>${hrBlock}<Intensity>Active</Intensity><Cadence>${Math.round(m.avgCad)}</Cadence><TriggerMethod>Manual</TriggerMethod>
-<Track>
-${pts.join('\n')}
-</Track></Lap>
+${laps.join('\n')}
 <Creator xsi:type="Device_t"><Name>Rueda</Name><UnitId>0</UnitId><ProductID>0</ProductID><Version><VersionMajor>1</VersionMajor><VersionMinor>0</VersionMinor></Version></Creator>
 </Activity></Activities></TrainingCenterDatabase>`;
   };
 
+  /* Descripción para Strava: lo que necesita leer el entrenador (sin abrir la app) */
   R.rideDescription = ride => {
-    const m = ride.summary;
+    const S = ride.samples, m = ride.summary || R.metrics(S, ride.ftp), f = R.fmtNum, ftp = ride.ftp || 0;
     const parts = [];
-    if (ride.workoutName) parts.push('Entrenamiento: ' + ride.workoutName);
-    parts.push('Ruta: ' + ride.routeName);
-    parts.push(`NP ${Math.round(m.np)} W · IF ${m.ifac.toFixed(2)} · TSS ${Math.round(m.tss)}`);
+    parts.push(ride.workoutName ? 'Entrenamiento: ' + ride.workoutName : 'Rodaje libre · ruta ' + ride.routeName);
+    parts.push(`FTP en la app: ${ftp} W` + (ride.weight ? ` · peso ${f(ride.weight, ride.weight % 1 ? 1 : 0)} kg` : ''));
+    parts.push(`Media ${Math.round(m.avgP)} W · NP ${Math.round(m.np)} W · IF ${f(m.ifac, 2)} · TSS ${Math.round(m.tss)}`);
+    if (m.avgHr) parts.push(`FC media ${Math.round(m.avgHr)} · máx. ${Math.round(m.maxHr)} ppm`);
+    if (m.pedN >= 60) {
+      const pct = m.pedDiff * 100, sign = pct >= 0 ? '+' : '−';
+      parts.push(`Favero: ${Math.round(m.pedAvg)} W de media; el rodillo, en esos mismos ${R.fmtTime(m.pedN)}, ${Math.round(m.pedTrainerAvg)} W (rodillo ${sign}${f(Math.abs(pct), 1)} %)`);
+    }
+    // Bloques de trabajo (objetivo ≥ 85 % del FTP): objetivo → rodillo · Favero · pulso
+    const cal = ride.workoutTest === 'cal';
+    const work = R.rideBlocks(S).filter(b => b.k >= 0 && (cal ? b.dur >= 60 && b.tg > 0 : b.dur >= 15 && ftp && b.tg >= 0.85 * ftp));
+    if (work.length) {
+      const hasF = work.some(b => b.pp > 0), hasH = work.some(b => b.hr > 0);
+      parts.push(`${cal ? 'Bloques' : 'Bloques de trabajo'} (objetivo → rodillo${hasF ? ' · Favero' : ''}${hasH ? ' · ppm' : ''}):`);
+      work.slice(0, 30).forEach((b, i) => {
+        let s = `${i + 1}. ${R.fmtStepDur(b.dur)} ${Math.round(b.tg)}→${Math.round(b.p)} W`;
+        if (hasF) s += ` · ${b.pp ? Math.round(b.pp) : '—'}`;
+        if (hasH) s += ` · ${b.hr ? Math.round(b.hr) : '—'}`;
+        parts.push(s);
+      });
+      if (work.length > 30) parts.push(`… y ${work.length - 30} bloques más`);
+    }
     parts.push('Grabado con Rueda en rodillo');
     return parts.join('\n');
   };

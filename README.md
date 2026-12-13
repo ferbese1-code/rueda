@@ -12,7 +12,9 @@ App web tipo Zwift para el rodillo Tacx: mundo 3D, entrenamientos en modo ERG, r
 1. Crea una aplicación en https://www.strava.com/settings/api
 2. En «Authorization Callback Domain» pon el dominio de la app (p. ej. `usuario.github.io`).
 3. En la app: Ajustes › Strava › pega Client ID y Client Secret › Conectar.
-Las claves se guardan solo en el navegador del móvil. Las salidas se suben como *VirtualRide* desde un TCX con potencia, cadencia y pulso.
+Las claves se guardan solo en el navegador del móvil. Las salidas se suben como *VirtualRide* desde un TCX con potencia, cadencia y pulso, con una vuelta por bloque del entrenamiento.
+La descripción lleva lo que necesita el entrenador: FTP y peso de la app, NP/IF/TSS, pulso, la comparación rodillo–pedales Favero y los bloques de trabajo (objetivo → rodillo · Favero · ppm).
+En Historial, «Subir a Strava» sube de una vez todas las salidas que aún no están.
 
 ## Desarrollo
 El código está en `src/`. `python3 build.py` genera `index.html` (un único archivo) en la raíz.

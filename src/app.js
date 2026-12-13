@@ -35,7 +35,7 @@
       running: true, paused: false, route, run: wdef ? new R.WorkoutRun(wdef) : null, wdef,
       player: { d: 0, v: 0, mass: set.weight + set.bike, lane: 1.8, crank: 0, wheel: 0, jersey: set.jersey },
       bots: new R.Bots(set.bots ? 10 : 0, (Date.now() & 0xffff) + 1),
-      elapsed: 0, lastSec: -1, gain: 0, kj: 0, sumP: 0, n: 0, accP: 0, accT: 0,
+      elapsed: 0, lastSec: -1, gain: 0, kj: 0, sumP: 0, n: 0, accP: 0, accT: 0, accPP: 0, accPPT: 0,
       pEma: 0, cad: 0, hr: 0, erg: true, started: false, ped: null, pedAcc: { t: 0, e: 0, ct: 0, cs: 0, le: 0, te: 0 }, start: Date.now(), samples: R.newSamples(),
       lastLeftSec: null, savedAt: 0
     };
@@ -241,11 +241,12 @@
     const pL = dev.pm.fresh() ? dev.pm.data : null, pR = dev.pm2.fresh() ? dev.pm2.data : null;
     // Se muestran las MEDIAS de la sesión (desde el primer pedaleo, sin pausas)
     rd.ped = null;
+    let pedW = null;
     if (pL || pR) {
       let pw, left = null, cad, only = '';
       if (pL && pR) { pw = pL.power + pR.power; left = pL.power; cad = Math.max(pL.cadence, pR.cadence); }
       else { const d = pL || pR; pw = d.power; cad = d.cadence; if (d.bal != null) left = pw * d.bal / 100; else only = pL ? 'Solo pedal izquierdo' : 'Solo pedal derecho'; }
-      rd.ped = { only };
+      rd.ped = { only }; pedW = pw;
       // Potencia de los pedales: la del momento (suavizada 1 s). Cadencia y reparto: medias de la sesión.
       rd.pedP = rd.pedP == null ? pw : rd.pedP + (pw - rd.pedP) * (1 - Math.exp(-h / 1.0));
       if (rd.started && !rd.paused) {
@@ -258,6 +259,7 @@
     if (!rd.started && !rd.paused && (P > 25 || rd.cad > 15)) { rd.started = true; rd.start = Date.now(); rd.savedAt = Date.now(); $('#hWait').hidden = true; }
     if (!rd.paused && rd.started) {
       rd.elapsed += h; rd.accP += P * h; rd.accT += h; rd.kj += (P * h) / 1000;
+      if (pedW != null) { rd.accPP += pedW * h; rd.accPPT += h; }
       if (rd.run && !rd.run.done) {
         const changed = rd.run.tick(h);
         workoutCues();
@@ -279,6 +281,10 @@
     const P = rd.accT > 0 ? rd.accP / rd.accT : 0; rd.accP = 0; rd.accT = 0;
     S.t.push(Math.round(rd.elapsed)); S.p.push(Math.round(P)); S.c.push(Math.round(rd.cad)); S.hr.push(Math.round(rd.hr));
     S.v.push(Math.round(p.v * 36) / 10); S.d.push(Math.round(p.d * 10) / 10); S.alt.push(Math.round(rd.route.elev(p.d) * 10) / 10);
+    // Pedales Favero (media de ese segundo, si han llegado datos al menos medio segundo), objetivo y bloque
+    const PP = rd.accPPT >= 0.5 ? rd.accPP / rd.accPPT : 0; rd.accPP = 0; rd.accPPT = 0;
+    const st = rd.run && !rd.run.done ? rd.run.cur() : null;
+    S.pp.push(Math.round(PP)); S.tg.push(st && !st.free ? Math.round(rd.run.target(set.ftp)) : 0); S.k.push(st ? rd.run.idx : -1);
     rd.sumP += P; rd.n++;
     // Igualar potencia (rodillo vs potenciómetro)
     // Test de rampa: fin automático cuando ya no se sostiene
@@ -689,6 +695,7 @@
   async function openHistory() {
     $('#history').hidden = false;
     const list = (await R.idb.all()).filter(r => !r.partial && r.summary), box = $('#histList');
+    renderHistSync(list);
     if (!list.length) { box.innerHTML = '<p class="muted">Aún no hay salidas guardadas. Cuando termines una, aparecerá aquí con su archivo TCX y el enlace de Strava.</p>'; return; }
     box.innerHTML = '';
     list.forEach(r => {
@@ -705,6 +712,44 @@
       });
       box.appendChild(el);
     });
+  }
+
+  /* Subir de una vez a Strava todas las salidas que aún no están */
+  let syncing = false;
+  function renderHistSync(list, msg) {
+    const box = $('#histSync'), pend = list.filter(r => !r.strava);
+    if (!pend.length && !msg) { box.hidden = true; return; }
+    box.hidden = false;
+    if (!R.strava.connected()) {
+      box.innerHTML = `<b>${pend.length} ${pend.length === 1 ? 'salida' : 'salidas'} sin subir a Strava</b><span class="muted small">Conecta Strava en Ajustes para subirlas todas de una vez.</span>`;
+      return;
+    }
+    box.innerHTML = `<b id="hsTitle">${msg || `${pend.length} ${pend.length === 1 ? 'salida' : 'salidas'} sin subir a Strava`}</b>
+      <div class="row">${pend.length ? `<button type="button" class="strava" id="hsGo"${syncing ? ' disabled' : ''}>Subir ${pend.length === 1 ? 'la' : 'las ' + pend.length} a Strava</button>` : ''}<span class="muted small" id="hsSt"></span></div>`;
+    const go = $('#hsGo'); if (go) go.onclick = () => syncAll(pend);
+  }
+  async function syncAll(pend) {
+    if (syncing) return; syncing = true;
+    const go = $('#hsGo'); if (go) go.disabled = true;
+    let ok = 0, fail = 0, lastErr = '';
+    // De la más antigua a la más reciente, para que en Strava queden en orden
+    const todo = pend.slice().sort((a, b) => a.start - b.start);
+    for (let i = 0; i < todo.length; i++) {
+      const r = todo[i], st = $('#hsSt');
+      if (st) st.textContent = `${i + 1} de ${todo.length}: ${R.fmtDate(r.start)}…`;
+      try {
+        r.strava = await R.strava.upload(r, m => { const s2 = $('#hsSt'); if (s2) s2.textContent = `${i + 1} de ${todo.length}: ${m}`; });
+        await R.idb.put(r); ok++;
+      } catch (e) {
+        fail++; lastErr = e.message;
+        if (/permiso|conectad|Client|contactar|internet/i.test(e.message)) break; // no tiene sentido seguir
+      }
+    }
+    syncing = false;
+    const msg = fail ? `Subidas ${ok}; fallaron ${fail}: ${lastErr}` : `Subidas ${ok} ${ok === 1 ? 'salida' : 'salidas'} a Strava`;
+    R.toast(msg, fail ? 'bad' : 'ok');
+    await openHistory();
+    renderHistSync((await R.idb.all()).filter(r => !r.partial && r.summary), msg);
   }
 
   /* ---------- Recuperar una salida sin terminar ---------- */
