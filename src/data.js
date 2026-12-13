@@ -199,12 +199,15 @@ ${laps.join('\n')}
   S.redirectUri = () => location.origin + location.pathname;
   S.canRedirect = () => /^https?:$/.test(location.protocol) && window.top === window.self;
 
+  // Para subir hace falta activity:write; para poder ocultar (editar) la actividad, además, verla: activity:read_all
+  S.SCOPE = 'read,activity:read_all,activity:write';
+  S.puedeOcultar = () => /activity:read/.test(S.cfg().scope || '');
   S.authorize = () => {
     const c = S.cfg();
     if (!c.clientId || !c.clientSecret) throw new Error('Escribe el Client ID y el Client Secret de tu app de Strava');
     const state = Math.random().toString(36).slice(2, 10);
     R.store.set('stravaState', state);
-    const q = new URLSearchParams({ client_id: c.clientId, redirect_uri: S.redirectUri(), response_type: 'code', approval_prompt: 'auto', scope: 'read,activity:write', state });
+    const q = new URLSearchParams({ client_id: c.clientId, redirect_uri: S.redirectUri(), response_type: 'code', approval_prompt: 'force', scope: S.SCOPE, state });
     location.href = AUTH + '?' + q.toString();
   };
 
@@ -224,7 +227,7 @@ ${laps.join('\n')}
   S.exchange = async (code, scope) => {
     const nc = await tokenRequest({ code, grant_type: 'authorization_code' });
     if (scope && !/activity:write/.test(scope)) { nc.noWrite = true; S.save(nc); throw new Error('Has conectado Strava sin permiso para subir actividades. Vuelve a conectar y deja marcada esa casilla.'); }
-    delete nc.noWrite; S.save(nc); return nc;
+    delete nc.noWrite; nc.scope = scope || ''; S.save(nc); return nc;
   };
 
   /* Al volver de Strava: ?code=...&scope=...&state=... */
@@ -318,7 +321,7 @@ ${laps.join('\n')}
         const j = await res.json().catch(() => ({}));
         if (res.ok && j.hide_from_home !== false) return { ok: true };
         if (res.ok) last = 'aceptó el cambio pero no la ha silenciado';
-        else if (res.status === 401 || res.status === 403) { last = 'no da permiso para cambiar actividades: desconecta y vuelve a conectar Strava, dejando marcado subir actividades'; break; }
+        else if (res.status === 401 || res.status === 403 || res.status === 404) { last = 'falta el permiso para ver tus actividades: en Ajustes › Strava pulsa «Volver a conectar» y deja marcadas todas las casillas'; break; }
         else last = 'respondió ' + res.status + (j.message ? ' (' + j.message + ')' : '');
       } catch (e) { last = 'no deja hacer este cambio desde el navegador'; }
     }

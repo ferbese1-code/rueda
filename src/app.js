@@ -695,12 +695,23 @@
     const S = R.strava, c = S.cfg(), box = $('#stravaBox'), host = location.hostname || 'tu-dominio';
     const iframeNote = S.canRedirect() ? '' : '<p class="notice warn">Estás viendo la app dentro de otra página. Para conectar Strava ábrela desde su propia dirección.</p>';
     if (S.connected()) {
+      const falta = c.hidden && !S.puedeOcultar();
       box.innerHTML = `${iframeNote}<div class="row"><b>Conectado${c.athlete ? ' como ' + R.esc(c.athlete.name) : ''}</b></div>
+        ${falta ? '<p class="notice warn">Para poder ocultar las salidas, Strava tiene que dar también permiso para ver tus actividades. Pulsa «Volver a conectar» y deja marcadas todas las casillas.</p>' : ''}
         <label class="switch"><input type="checkbox" id="stAuto" ${c.autoUpload ? 'checked' : ''}><span></span>Subir automáticamente al terminar</label>
         <label class="switch"><input type="checkbox" id="stHide" ${c.hidden ? 'checked' : ''}><span></span>Subirlas ocultas (no salen en el inicio de tus seguidores)</label>
-        <div class="row"><button type="button" class="ghost" id="stOff">Desconectar Strava</button></div>`;
+        <details><summary class="muted small">Cambiar el Client Secret (si lo has regenerado en Strava)</summary>
+          <div class="fields" style="margin-top:8px">
+            <label class="field"><span>Client ID</span><input type="text" id="stId" inputmode="numeric" value="${R.esc(c.clientId || '')}" autocomplete="off"></label>
+            <label class="field"><span>Client Secret</span><input type="password" id="stSecret" value="${R.esc(c.clientSecret || '')}" autocomplete="off"></label>
+          </div>
+        </details>
+        <div class="row"><button type="button" class="${falta ? 'strava' : 'ghost'}" id="stRe">Volver a conectar</button><button type="button" class="ghost" id="stOff">Desconectar Strava</button></div>`;
+      const persistC = () => S.save({ ...S.cfg(), clientId: $('#stId').value.trim(), clientSecret: $('#stSecret').value.trim() });
+      $('#stId').onchange = persistC; $('#stSecret').onchange = persistC;
       $('#stAuto').onchange = e => { S.save({ ...S.cfg(), autoUpload: e.target.checked }); };
-      $('#stHide').onchange = e => { S.save({ ...S.cfg(), hidden: e.target.checked }); };
+      $('#stHide').onchange = e => { S.save({ ...S.cfg(), hidden: e.target.checked }); renderStrava(); };
+      $('#stRe').onclick = () => { persistC(); try { S.authorize(); } catch (e) { R.toast(e.message, 'bad'); } };
       $('#stOff').onclick = () => { S.disconnect(); renderStrava(); R.toast('Strava desconectado'); };
       return;
     }
