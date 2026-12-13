@@ -126,6 +126,70 @@ ${laps.join('\n')}
     return parts.join('\n');
   };
 
+  /* ---------- Mis datos (servidor propio) ---------- */
+  // Mejores medias de potencia (mismas duraciones que el servidor)
+  const DURS = [5, 15, 30, 60, 120, 180, 300, 480, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200];
+  R.meanMax = arr => {
+    const n = arr.length, pre = new Float64Array(n + 1), out = {};
+    for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + (arr[i] || 0);
+    for (const d of DURS) { if (d > n) break; let b = 0; for (let i = d; i <= n; i++) { const v = pre[i] - pre[i - d]; if (v > b) b = v; } out[d] = Math.round(b / d); }
+    return out;
+  };
+  const npDe = arr => {
+    const n = arr.length; if (n < 30) return arr.reduce((a, b) => a + b, 0) / (n || 1);
+    let roll = 0, acc = 0, cnt = 0;
+    for (let i = 0; i < n; i++) { roll += arr[i]; if (i >= 30) roll -= arr[i - 30]; if (i >= 29) { acc += Math.pow(roll / 30, 4); cnt++; } }
+    return Math.pow(acc / cnt, 0.25);
+  };
+  async function gzipB64(texto) {
+    if (typeof CompressionStream === 'undefined') throw new Error('Este navegador no puede comprimir; actualiza Bluefy');
+    const buf = new Uint8Array(await new Response(new Blob([texto]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  /* Lo que se envía: la salida con sus cálculos hechos y la serie comprimida */
+  R.payloadDatos = async ride => {
+    const S = ride.samples, m = ride.summary || R.metrics(S, ride.ftp), n = S.p.length, PP = S.pp || [];
+    const loc = new Date(ride.start), pad = x => String(x).padStart(2, '0');
+    let fav = null;
+    const conPed = PP.filter(v => v > 0).length;
+    if (conPed >= 60) {
+      fav = { n: m.pedN || 0, media: Math.round(m.pedAvg || 0), rodillo: Math.round(m.pedTrainerAvg || 0), dif: m.pedDiff || 0, np: Math.round(npDe(PP)), media_total: Math.round(PP.reduce((a, b) => a + (b || 0), 0) / n) };
+    }
+    const bloques = R.rideBlocks(S).filter(b => b.k >= 0).map(b => ({ dur: b.dur, tg: Math.round(b.tg), p: Math.round(b.p), pp: Math.round(b.pp), hr: Math.round(b.hr) }));
+    const salida = {
+      id: ride.id, inicio: ride.start, local: `${loc.getFullYear()}-${pad(loc.getMonth() + 1)}-${pad(loc.getDate())}T${pad(loc.getHours())}:${pad(loc.getMinutes())}`,
+      nombre: ride.name, entrenamiento: ride.workoutName || '', ruta: ride.routeName, test: ride.workoutTest || '', ftp_app: ride.ftp, peso: ride.weight,
+      duracion: n, distancia: Math.round(m.dist || 0), desnivel: Math.round(m.gain || 0), media: Math.round(m.avgP), np: Math.round(m.np), max: Math.round(m.maxP),
+      fc_media: m.avgHr ? Math.round(m.avgHr) : null, fc_max: m.maxHr ? Math.round(m.maxHr) : null, cadencia: Math.round(m.avgCad), kj: Math.round(m.kj),
+      mejores: R.meanMax(S.p), mejores_favero: conPed >= n * 0.8 ? R.meanMax(PP) : undefined, favero: fav || undefined,
+      bloques: bloques.length ? bloques : undefined, descripcion: R.rideDescription(ride)
+    };
+    const serie = { t: S.t, p: S.p, pp: PP.length ? PP : undefined, tg: S.tg, hr: S.hr, c: S.c, k: S.k };
+    return { v: 1, salida, serie_gz: await gzipB64(JSON.stringify(serie)) };
+  };
+
+  const D = R.misDatos = {};
+  D.cfg = () => R.store.get('misdatos', { url: '', clave: '', auto: true });
+  D.save = c => R.store.set('misdatos', c);
+  D.activo = () => { const c = D.cfg(); return !!(c.url && c.clave); };
+  const base = () => D.cfg().url.trim().replace(/\/+$/, '').replace(/\/mcp$/, '');
+  async function pedir(ruta, opts = {}) {
+    const c = D.cfg();
+    let res;
+    try { res = await fetch(base() + ruta, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + c.clave } }); }
+    catch (e) { throw new Error('No se pudo contactar con tu servidor. Revisa la dirección y la conexión.'); }
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'Tu servidor respondió ' + res.status);
+    return j;
+  }
+  D.probar = () => pedir('/api/estado');
+  D.enviar = async ride => {
+    const body = JSON.stringify(await R.payloadDatos(ride));
+    const j = await pedir('/api/rueda', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    return { ok: true, id: j.id, at: Date.now() };
+  };
+
   /* ---------- Strava ---------- */
   const S = R.strava = {};
   const AUTH = 'https://www.strava.com/oauth/authorize', TOKEN = 'https://www.strava.com/oauth/token', API = 'https://www.strava.com/api/v3';

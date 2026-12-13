@@ -1,0 +1,23 @@
+# Servidor de "mis datos de entrenamiento" (Cloudflare Workers, plan gratuito).
+# Los identificadores de la base de datos y del KV los rellena el despliegue automático (scripts/recursos.mjs).
+# Secretos (se ponen en el panel de Cloudflare, nunca aquí): CLAVE y GARMIN_API_KEY.
+name = "rueda-datos"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rueda-datos"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "00000000000000000000000000000000"
+
+[triggers]
+crons = ["17 */3 * * *"]
+
+[vars]
+ZONA = "Europe/Madrid"

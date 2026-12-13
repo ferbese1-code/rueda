@@ -1,0 +1,47 @@
+name: Servidor de mis datos (Cloudflare)
+
+on:
+  push:
+    branches: [main]
+    paths: ['servidor/**', '.github/workflows/servidor.yml']
+  workflow_dispatch:
+
+concurrency: servidor
+
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: servidor
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - name: ¿Están los secretos de Cloudflare?
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Faltan CLOUDFLARE_API_TOKEN o CLOUDFLARE_ACCOUNT_ID en los secretos del repositorio. No se despliega."
+            echo "LISTO=no" >> "$GITHUB_ENV"
+          else
+            echo "LISTO=si" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/setup-node@v4
+        if: env.LISTO == 'si'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: servidor/package-lock.json
+      - run: npm ci
+        if: env.LISTO == 'si'
+      - name: Base de datos y almacén de accesos
+        if: env.LISTO == 'si'
+        run: node scripts/recursos.mjs
+      - name: Tablas al día
+        if: env.LISTO == 'si'
+        run: npx wrangler d1 migrations apply rueda-datos --remote
+      - name: Publicar
+        if: env.LISTO == 'si'
+        run: npx wrangler deploy

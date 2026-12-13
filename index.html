@@ -469,6 +469,7 @@ details.others .list { margin-top: 8px; }
         <button type="button" class="ghost" id="sTcx">Descargar TCX</button>
       </div>
       <p class="upstate" id="sUp"></p>
+      <p class="upstate" id="sDatos"></p>
     </section>
   </div>
 </section>
@@ -491,6 +492,8 @@ details.others .list { margin-top: 8px; }
       <label class="field"><span>Otros ciclistas en la carretera</span><select id="fBots"><option value="0">No</option><option value="1">Sí</option></select></label>
       <label class="field"><span>Calidad gráfica</span><select id="fQuality"><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja (ahorra batería)</option></select></label>
     </div>
+    <h4 class="label">Mis datos (servidor propio)</h4>
+    <div class="stravabox" id="datosBox"></div>
     <h4 class="label">Strava</h4>
     <div class="stravabox" id="stravaBox"></div>
     <h4 class="label">Diagnóstico</h4>
@@ -1959,6 +1962,70 @@ ${laps.join('\n')}
     return parts.join('\n');
   };
 
+  /* ---------- Mis datos (servidor propio) ---------- */
+  // Mejores medias de potencia (mismas duraciones que el servidor)
+  const DURS = [5, 15, 30, 60, 120, 180, 300, 480, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200];
+  R.meanMax = arr => {
+    const n = arr.length, pre = new Float64Array(n + 1), out = {};
+    for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + (arr[i] || 0);
+    for (const d of DURS) { if (d > n) break; let b = 0; for (let i = d; i <= n; i++) { const v = pre[i] - pre[i - d]; if (v > b) b = v; } out[d] = Math.round(b / d); }
+    return out;
+  };
+  const npDe = arr => {
+    const n = arr.length; if (n < 30) return arr.reduce((a, b) => a + b, 0) / (n || 1);
+    let roll = 0, acc = 0, cnt = 0;
+    for (let i = 0; i < n; i++) { roll += arr[i]; if (i >= 30) roll -= arr[i - 30]; if (i >= 29) { acc += Math.pow(roll / 30, 4); cnt++; } }
+    return Math.pow(acc / cnt, 0.25);
+  };
+  async function gzipB64(texto) {
+    if (typeof CompressionStream === 'undefined') throw new Error('Este navegador no puede comprimir; actualiza Bluefy');
+    const buf = new Uint8Array(await new Response(new Blob([texto]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  /* Lo que se envía: la salida con sus cálculos hechos y la serie comprimida */
+  R.payloadDatos = async ride => {
+    const S = ride.samples, m = ride.summary || R.metrics(S, ride.ftp), n = S.p.length, PP = S.pp || [];
+    const loc = new Date(ride.start), pad = x => String(x).padStart(2, '0');
+    let fav = null;
+    const conPed = PP.filter(v => v > 0).length;
+    if (conPed >= 60) {
+      fav = { n: m.pedN || 0, media: Math.round(m.pedAvg || 0), rodillo: Math.round(m.pedTrainerAvg || 0), dif: m.pedDiff || 0, np: Math.round(npDe(PP)), media_total: Math.round(PP.reduce((a, b) => a + (b || 0), 0) / n) };
+    }
+    const bloques = R.rideBlocks(S).filter(b => b.k >= 0).map(b => ({ dur: b.dur, tg: Math.round(b.tg), p: Math.round(b.p), pp: Math.round(b.pp), hr: Math.round(b.hr) }));
+    const salida = {
+      id: ride.id, inicio: ride.start, local: `${loc.getFullYear()}-${pad(loc.getMonth() + 1)}-${pad(loc.getDate())}T${pad(loc.getHours())}:${pad(loc.getMinutes())}`,
+      nombre: ride.name, entrenamiento: ride.workoutName || '', ruta: ride.routeName, test: ride.workoutTest || '', ftp_app: ride.ftp, peso: ride.weight,
+      duracion: n, distancia: Math.round(m.dist || 0), desnivel: Math.round(m.gain || 0), media: Math.round(m.avgP), np: Math.round(m.np), max: Math.round(m.maxP),
+      fc_media: m.avgHr ? Math.round(m.avgHr) : null, fc_max: m.maxHr ? Math.round(m.maxHr) : null, cadencia: Math.round(m.avgCad), kj: Math.round(m.kj),
+      mejores: R.meanMax(S.p), mejores_favero: conPed >= n * 0.8 ? R.meanMax(PP) : undefined, favero: fav || undefined,
+      bloques: bloques.length ? bloques : undefined, descripcion: R.rideDescription(ride)
+    };
+    const serie = { t: S.t, p: S.p, pp: PP.length ? PP : undefined, tg: S.tg, hr: S.hr, c: S.c, k: S.k };
+    return { v: 1, salida, serie_gz: await gzipB64(JSON.stringify(serie)) };
+  };
+
+  const D = R.misDatos = {};
+  D.cfg = () => R.store.get('misdatos', { url: '', clave: '', auto: true });
+  D.save = c => R.store.set('misdatos', c);
+  D.activo = () => { const c = D.cfg(); return !!(c.url && c.clave); };
+  const base = () => D.cfg().url.trim().replace(/\/+$/, '').replace(/\/mcp$/, '');
+  async function pedir(ruta, opts = {}) {
+    const c = D.cfg();
+    let res;
+    try { res = await fetch(base() + ruta, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + c.clave } }); }
+    catch (e) { throw new Error('No se pudo contactar con tu servidor. Revisa la dirección y la conexión.'); }
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'Tu servidor respondió ' + res.status);
+    return j;
+  }
+  D.probar = () => pedir('/api/estado');
+  D.enviar = async ride => {
+    const body = JSON.stringify(await R.payloadDatos(ride));
+    const j = await pedir('/api/rueda', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    return { ok: true, id: j.id, at: Date.now() };
+  };
+
   /* ---------- Strava ---------- */
   const S = R.strava = {};
   const AUTH = 'https://www.strava.com/oauth/authorize', TOKEN = 'https://www.strava.com/oauth/token', API = 'https://www.strava.com/api/v3';
@@ -2674,8 +2741,22 @@ ${laps.join('\n')}
       fb.hidden = false;
       $('#sUseFtp').onclick = () => { set.ftp = est; saveSet(); renderWorkouts(); R.toast(`FTP actualizado a ${est} W`, 'ok'); fb.hidden = true; };
     } else fb.hidden = true;
-    renderUploadState();
+    renderUploadState(); renderDatosState();
     if (fresh && R.strava.connected() && R.strava.cfg().autoUpload && !r.strava) uploadCurrent();
+    if (fresh && R.misDatos.activo() && R.misDatos.cfg().auto && !(r.datos && r.datos.ok)) sendDatosCurrent();
+  }
+  function renderDatosState(msg) {
+    const r = current, st = $('#sDatos'); if (!r || !st) return;
+    if (r.datos && r.datos.ok) { st.textContent = 'Guardada en tus datos.'; return; }
+    if (!R.misDatos.activo()) { st.textContent = ''; return; }
+    st.innerHTML = msg ? R.esc(msg) : 'Sin enviar a tus datos. <button type="button" class="ghost" id="sDatosGo">Enviar</button>';
+    const b = $('#sDatosGo'); if (b) b.onclick = sendDatosCurrent;
+  }
+  async function sendDatosCurrent() {
+    const r = current; if (!r) return;
+    renderDatosState('Enviando a tus datos…');
+    try { r.datos = await R.misDatos.enviar(r); await R.idb.put(r); if (current === r) renderDatosState(); }
+    catch (e) { if (current === r) renderDatosState('No se pudo enviar a tus datos: ' + e.message); R.toast(e.message, 'bad'); }
   }
   function renderUploadState(msg) {
     const r = current, btn = $('#sStrava'), st = $('#sUp');
@@ -2728,7 +2809,24 @@ ${laps.join('\n')}
   function openSettings() {
     $('#fName').value = set.name; $('#fFtp').value = set.ftp; $('#fKg').value = set.weight; $('#fBike').value = set.bike; $('#fJersey').value = set.jersey;
     $('#fDiff').value = String(set.difficulty); $('#fQuality').value = set.quality; $('#fBots').value = set.bots ? '1' : '0';
-    renderStrava(); $('#settings').hidden = false;
+    renderStrava(); renderDatos(); $('#settings').hidden = false;
+  }
+  function renderDatos() {
+    const D = R.misDatos, c = D.cfg(), box = $('#datosBox');
+    box.innerHTML = `<p class="muted small">Tu propio servidor: guarda cada salida (con los Favero y los bloques) para que tu entrenador la lea. Cada ciclista tiene el suyo; si lo dejas vacío, no se envía nada.</p>
+      <div class="fields">
+        <label class="field"><span>Dirección del servidor</span><input type="url" id="mdUrl" placeholder="https://rueda-datos.….workers.dev" value="${R.esc(c.url || '')}" autocomplete="off"></label>
+        <label class="field"><span>Contraseña</span><input type="password" id="mdClave" value="${R.esc(c.clave || '')}" autocomplete="off"></label>
+      </div>
+      <label class="switch"><input type="checkbox" id="mdAuto" ${c.auto ? 'checked' : ''}><span></span>Enviar cada salida al terminar</label>
+      <div class="row"><button type="button" class="ghost" id="mdProbar">Probar conexión</button><span class="muted small" id="mdSt"></span></div>`;
+    const persist = () => D.save({ ...D.cfg(), url: $('#mdUrl').value.trim(), clave: $('#mdClave').value, auto: $('#mdAuto').checked });
+    ['#mdUrl', '#mdClave', '#mdAuto'].forEach(id => { $(id).onchange = persist; });
+    $('#mdProbar').onclick = async () => {
+      persist(); const st = $('#mdSt'); st.textContent = 'Probando…';
+      try { const j = await D.probar(); st.textContent = `Conectado. Salidas de rodillo guardadas: ${j.salidas_rodillo}.`; R.toast('Servidor conectado', 'ok'); }
+      catch (e) { st.textContent = e.message; R.toast(e.message, 'bad'); }
+    };
   }
   function bindSettings() {
     const num = (id, key, lo, hi) => $(id).addEventListener('change', e => { const v = parseFloat(e.target.value); if (v >= lo && v <= hi) { set[key] = v; saveSet(); renderWorkouts(); } else e.target.value = set[key]; });
@@ -2818,7 +2916,7 @@ ${laps.join('\n')}
       const m = r.summary, el = document.createElement('div'); el.className = 'hrow';
       el.innerHTML = `<div class="h1"><b>${R.esc(r.name)}</b><span class="muted small">${R.fmtDate(r.start)}</span></div>
         <div class="h2"><span>${R.fmtTime(m.dur)}</span><span>${R.fmtNum(m.dist / 1000, 1)} km</span><span>${Math.round(m.avgP)} W med</span><span>NP ${Math.round(m.np)} W</span><span>TSS ${Math.round(m.tss)}</span></div>
-        <div class="h3"><button type="button" class="ghost" data-a="ver">Ver</button>${r.strava ? `<a class="sv" href="${r.strava.url}" target="_blank" rel="noopener">En Strava</a>` : '<button type="button" class="ghost" data-a="up">Subir a Strava</button>'}<button type="button" class="ghost" data-a="tcx">TCX</button><button type="button" class="ghost dangertext" data-a="del">Borrar</button></div>`;
+        <div class="h3"><button type="button" class="ghost" data-a="ver">Ver</button>${r.strava ? `<a class="sv" href="${r.strava.url}" target="_blank" rel="noopener">En Strava</a>` : '<button type="button" class="ghost" data-a="up">Subir a Strava</button>'}${r.datos && r.datos.ok ? '<span class="muted small">En tus datos ✓</span>' : ''}<button type="button" class="ghost" data-a="tcx">TCX</button><button type="button" class="ghost dangertext" data-a="del">Borrar</button></div>`;
       el.addEventListener('click', async e => {
         const a = e.target.dataset.a; if (!a) return;
         if (a === 'ver') { $('#history').hidden = true; openSummary(r, false); }
@@ -2834,15 +2932,35 @@ ${laps.join('\n')}
   let syncing = false;
   function renderHistSync(list, msg) {
     const box = $('#histSync'), pend = list.filter(r => !r.strava);
-    if (!pend.length && !msg) { box.hidden = true; return; }
+    const pendD = R.misDatos.activo() ? list.filter(r => !(r.datos && r.datos.ok)) : [];
+    const datosHtml = pendD.length ? `<div class="row"><b>${pendD.length} sin enviar a tus datos</b><button type="button" class="ghost" id="hsDatos"${syncing ? ' disabled' : ''}>Enviar ${pendD.length === 1 ? 'la' : 'las ' + pendD.length}</button><span class="muted small" id="hsDSt"></span></div>` : '';
+    const bindD = () => { const b = $('#hsDatos'); if (b) b.onclick = () => syncDatos(pendD); };
+    if (!pend.length && !msg) { box.hidden = !datosHtml; box.innerHTML = datosHtml; bindD(); return; }
     box.hidden = false;
     if (!R.strava.connected()) {
-      box.innerHTML = `<b>${pend.length} ${pend.length === 1 ? 'salida' : 'salidas'} sin subir a Strava</b><span class="muted small">Conecta Strava en Ajustes para subirlas todas de una vez.</span>`;
+      box.innerHTML = (pend.length ? `<b>${pend.length} ${pend.length === 1 ? 'salida' : 'salidas'} sin subir a Strava</b><span class="muted small">Conecta Strava en Ajustes para subirlas todas de una vez.</span>` : '') + datosHtml;
+      bindD();
       return;
     }
     box.innerHTML = `<b id="hsTitle">${msg || `${pend.length} ${pend.length === 1 ? 'salida' : 'salidas'} sin subir a Strava`}</b>
       <div class="row">${pend.length ? `<button type="button" class="strava" id="hsGo"${syncing ? ' disabled' : ''}>Subir ${pend.length === 1 ? 'la' : 'las ' + pend.length} a Strava</button>` : ''}<span class="muted small" id="hsSt"></span></div>`;
+    box.innerHTML += datosHtml; bindD();
     const go = $('#hsGo'); if (go) go.onclick = () => syncAll(pend);
+  }
+  async function syncDatos(pend) {
+    if (syncing) return; syncing = true;
+    const b = $('#hsDatos'); if (b) b.disabled = true;
+    let ok = 0, fail = 0, lastErr = '';
+    const todo = pend.slice().sort((a, b) => a.start - b.start);
+    for (let i = 0; i < todo.length; i++) {
+      const r = todo[i], st = $('#hsDSt'); if (st) st.textContent = `${i + 1} de ${todo.length}…`;
+      try { r.datos = await R.misDatos.enviar(r); await R.idb.put(r); ok++; }
+      catch (e) { fail++; lastErr = e.message; if (/contactar|Contraseña|intentos/i.test(e.message)) break; }
+    }
+    syncing = false;
+    const msg = fail ? `Enviadas ${ok}; fallaron ${fail}: ${lastErr}` : `Enviadas ${ok} a tus datos`;
+    R.toast(msg, fail ? 'bad' : 'ok');
+    await openHistory();
   }
   async function syncAll(pend) {
     if (syncing) return; syncing = true;
