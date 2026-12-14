@@ -287,6 +287,7 @@
       const noise = (Math.random() - 0.5) * 0.06 * Math.max(60, this.p);
       this.data.power = Math.max(0, Math.round(this.p + noise));
       this.data.cadence = this.data.power > 25 ? Math.round(87 + 4 * Math.sin(this.t / 13) + (Math.random() - 0.5) * 3) : 0;
+      this.data.speed = Math.round(this.data.cadence * 3.7) / 10; // ~33 km/h a 90 rpm, como un 50×17
       const hrT = 64 + 0.4 * this.p;
       this.hr += (hrT - this.hr) * (1 - Math.exp(-dt / 22));
       this.data.hr = Math.round(this.hr);

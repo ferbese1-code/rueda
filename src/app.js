@@ -35,7 +35,7 @@
       running: true, paused: false, route, run: wdef ? new R.WorkoutRun(wdef) : null, wdef,
       player: { d: 0, v: 0, mass: set.weight + set.bike, lane: 1.8, crank: 0, wheel: 0, jersey: set.jersey },
       bots: new R.Bots(set.bots ? 10 : 0, (Date.now() & 0xffff) + 1),
-      elapsed: 0, lastSec: -1, gain: 0, kj: 0, sumP: 0, n: 0, accP: 0, accT: 0, accPP: 0, accPPT: 0,
+      elapsed: 0, lastSec: -1, gain: 0, kj: 0, sumP: 0, n: 0, accP: 0, accT: 0, accPP: 0, accPPT: 0, accTS: 0, accTST: 0, dTr: null, dPd: null, dN: 0,
       pEma: 0, cad: 0, hr: 0, erg: true, started: false, ped: null, pedAcc: { t: 0, e: 0, ct: 0, cs: 0, le: 0, te: 0 }, start: Date.now(), samples: R.newSamples(),
       lastLeftSec: null, savedAt: 0
     };
@@ -292,6 +292,16 @@
     if (!rd.paused && rd.started) {
       rd.elapsed += h; rd.accP += P * h; rd.accT += h; rd.kj += (P * h) / 1000;
       if (pedW != null) { rd.accPP += pedW * h; rd.accPPT += h; }
+      // Velocidad que da el rodillo (depende del desarrollo y la cadencia)
+      const trS = tr.fresh() && tr.data.speed > 0 ? tr.data.speed : 0;
+      if (trS) { rd.accTS += trS * h; rd.accTST += h; }
+      // Rodillo frente a pedales en directo (media móvil de unos 8 s), para cambiar de piñón hasta que coincidan
+      if (pedW != null && P > 30 && pedW > 30) {
+        const a = 1 - Math.exp(-h / 8);
+        rd.dTr = rd.dTr == null ? P : rd.dTr + (P - rd.dTr) * a;
+        rd.dPd = rd.dPd == null ? pedW : rd.dPd + (pedW - rd.dPd) * a;
+        rd.dN += h;
+      }
       if (rd.run && !rd.run.done) {
         const changed = rd.run.tick(h);
         workoutCues();
@@ -316,6 +326,8 @@
     // Pedales Favero (media de ese segundo, si han llegado datos al menos medio segundo), objetivo y bloque
     const PP = rd.accPPT >= 0.5 ? rd.accPP / rd.accPPT : 0; rd.accPP = 0; rd.accPPT = 0;
     const st = rd.run && !rd.run.done ? rd.run.cur() : null;
+    const TS = rd.accTST >= 0.5 ? rd.accTS / rd.accTST : 0; rd.accTS = 0; rd.accTST = 0;
+    S.ts.push(Math.round(TS * 10) / 10);
     S.pp.push(Math.round(PP)); S.tg.push(st && !st.free ? Math.round(rd.run.target(set.ftp)) : 0); S.k.push(st ? rd.run.idx : -1);
     rd.sumP += P; rd.n++;
     // Igualar potencia (rodillo vs potenciómetro)
@@ -485,6 +497,14 @@
       $('#hBalR').textContent = only ? '' : bal == null ? 'D —' : `D ${100 - Math.round(bal)}%`;
       $('#hBalBar').parentElement.hidden = !!only;
       $('#hBalBar').style.width = (bal == null ? 50 : bal) + '%';
+      // Diferencia rodillo − pedales: verde si coinciden (±3 % o ±5 W), ámbar hasta ±8 %, rojo más
+      const pd = $('#hPedDiff');
+      if (rd.dN >= 8 && rd.dPd > 30) {
+        const dW = rd.dTr - rd.dPd, pct = Math.abs(dW) / rd.dPd;
+        pd.hidden = false;
+        pd.className = 'pdiff ' + (pct <= 0.03 || Math.abs(dW) <= 5 ? 'ok' : pct <= 0.08 ? 'warn' : 'bad');
+        pd.textContent = Math.abs(dW) < 1 ? 'Rodillo = pedales' : `Rodillo ${dW > 0 ? '+' : '−'}${Math.abs(Math.round(dW))} W`;
+      } else pd.hidden = true;
     } else ped.hidden = true;
     $('#hDevs').innerHTML = dots.map(d => `<i class="${d.fresh() ? '' : 'bad'}" title="${R.esc(d.label)}"></i>`).join('');
   }
@@ -920,7 +940,7 @@
     $('#recDrop').onclick = async () => { await R.idb.del('live'); box.hidden = true; };
   }
 
-  R.debug = { ride: () => ride };
+  R.debug = { ride: () => ride, dev };
 
   /* ---------- Arranque ---------- */
   function boot() {

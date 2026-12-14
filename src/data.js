@@ -4,9 +4,10 @@
   const R = window.R;
 
   /* Muestras a 1 Hz guardadas en columnas: t (s desde el inicio), p, c, hr, v (km/h), d (m), alt (m),
-     pp (potencia de los pedales Favero, 0 si no hay), tg (vatios objetivo, 0 si libre) y k (bloque del entrenamiento, -1 si no hay).
-     Las salidas antiguas no tienen pp, tg ni k. */
-  R.newSamples = () => ({ t: [], p: [], c: [], hr: [], v: [], d: [], alt: [], pp: [], tg: [], k: [] });
+     pp (potencia de los pedales Favero, 0 si no hay), tg (vatios objetivo, 0 si libre), k (bloque del entrenamiento, -1 si no hay)
+     y ts (velocidad que da el propio rodillo, en km/h: depende del desarrollo y la cadencia; 0 si no la envía).
+     Las salidas antiguas no tienen pp, tg ni k; las anteriores al 14 dic 2026, tampoco ts. */
+  R.newSamples = () => ({ t: [], p: [], c: [], hr: [], v: [], d: [], alt: [], pp: [], tg: [], k: [], ts: [] });
 
   R.metrics = (S, ftp) => {
     const n = S.p.length;
@@ -46,7 +47,10 @@
     const close = () => {
       if (!cur) return;
       const avg = (arr, pos) => { let s = 0, c = 0; for (let i = cur.i0; i <= cur.i1; i++) { const v = arr ? arr[i] : 0; if (!pos || v > 0) { s += v || 0; c++; } } return c ? s / c : 0; };
-      out.push({ k: cur.k, i0: cur.i0, i1: cur.i1, dur: cur.i1 - cur.i0 + 1, tg: avg(S.tg, false), p: avg(S.p, false), pp: avg(S.pp, true), hr: avg(S.hr, true) });
+      // Diferencia rodillo–pedales del bloque: solo con los segundos en que los dos marcan potencia
+      let sT = 0, sF = 0, nF = 0;
+      for (let i = cur.i0; i <= cur.i1; i++) if ((S.pp || [])[i] > 30 && S.p[i] > 30) { sT += S.p[i]; sF += S.pp[i]; nF++; }
+      out.push({ k: cur.k, i0: cur.i0, i1: cur.i1, dur: cur.i1 - cur.i0 + 1, tg: avg(S.tg, false), p: avg(S.p, false), pp: avg(S.pp, true), hr: avg(S.hr, true), ts: avg(S.ts, true), dif: nF ? (sT - sF) / nF : null });
       cur = null;
     };
     for (let i = 0; i < n; i++) {
@@ -109,15 +113,22 @@ ${laps.join('\n')}
       parts.push(`Favero: ${Math.round(m.pedAvg)} W de media; el rodillo, en esos mismos ${R.fmtTime(m.pedN)}, ${Math.round(m.pedTrainerAvg)} W (rodillo ${sign}${f(Math.abs(pct), 1)} %)`);
     }
     // Bloques de trabajo (objetivo ≥ 85 % del FTP): objetivo → rodillo · Favero · pulso
-    const cal = ride.workoutTest === 'cal';
-    const work = R.rideBlocks(S).filter(b => b.k >= 0 && (cal ? b.dur >= 60 && b.tg > 0 : b.dur >= 15 && ftp && b.tg >= 0.85 * ftp));
+    // Con pedales o en la calibración salen todos los bloques de 1′ o más (para ver la diferencia en cada uno);
+    // si no, solo los de trabajo (objetivo ≥ 85 % del FTP)
+    const cal = ride.workoutTest === 'cal', anyF = (S.pp || []).some(v => v > 30);
+    const all = cal || anyF;
+    const work = R.rideBlocks(S).filter(b => b.k >= 0 && (all ? (b.dur >= 60 && b.tg > 0) || (b.dur >= 15 && ftp && b.tg >= 0.85 * ftp) : b.dur >= 15 && ftp && b.tg >= 0.85 * ftp));
     if (work.length) {
-      const hasF = work.some(b => b.pp > 0), hasH = work.some(b => b.hr > 0);
-      parts.push(`${cal ? 'Bloques' : 'Bloques de trabajo'} (objetivo → rodillo${hasF ? ' · Favero' : ''}${hasH ? ' · ppm' : ''}):`);
+      const hasF = work.some(b => b.pp > 0), hasH = work.some(b => b.hr > 0), hasS = work.some(b => b.ts > 0);
+      parts.push(`${all ? 'Bloques' : 'Bloques de trabajo'} (objetivo → rodillo${hasF ? ' · Favero (dif.)' : ''}${hasH ? ' · ppm' : ''}${hasS ? ' · km/h del rodillo' : ''}):`);
       work.slice(0, 30).forEach((b, i) => {
         let s = `${i + 1}. ${R.fmtStepDur(b.dur)} ${Math.round(b.tg)}→${Math.round(b.p)} W`;
-        if (hasF) s += ` · ${b.pp ? Math.round(b.pp) : '—'}`;
+        if (hasF) {
+          const d = b.dif == null ? null : Math.round(b.dif);
+          s += ` · ${b.pp ? Math.round(b.pp) : '—'}${d != null ? ` (${d >= 0 ? '+' : '−'}${Math.abs(d)} W)` : ''}`;
+        }
         if (hasH) s += ` · ${b.hr ? Math.round(b.hr) : '—'}`;
+        if (hasS) s += ` · ${b.ts ? R.fmtNum(b.ts, 1) : '—'}`;
         parts.push(s);
       });
       if (work.length > 30) parts.push(`… y ${work.length - 30} bloques más`);

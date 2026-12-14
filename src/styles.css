@@ -185,6 +185,10 @@ details.others .list { margin-top: 8px; }
 .clock { font-family: var(--num); font-size: clamp(18px, 6vmin, 28px); font-weight: 700; color: var(--fg); text-align: right; line-height: 1.1; padding-bottom: 2px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
 /* Pedales Assioma: solo informativo */
 .pedals { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; display: flex; flex-direction: column; gap: 1px; }
+.pdiff { margin-top: 4px; padding: 3px 6px; border-radius: 6px; font-weight: 700; font-size: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+.pdiff.ok { background: rgba(46, 204, 113, .18); color: #4ade80; }
+.pdiff.warn { background: rgba(255, 179, 64, .18); color: #ffb340; }
+.pdiff.bad { background: rgba(255, 82, 82, .18); color: #ff6b6b; }
 .ptitle { font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--amber); text-align: right; }
 .pstat { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; }
 .pstat b { font-size: clamp(20px, 7vmin, 34px); font-weight: 800; line-height: 1.05; }

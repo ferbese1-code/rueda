@@ -200,6 +200,10 @@ details.others .list { margin-top: 8px; }
 .clock { font-family: var(--num); font-size: clamp(18px, 6vmin, 28px); font-weight: 700; color: var(--fg); text-align: right; line-height: 1.1; padding-bottom: 2px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
 /* Pedales Assioma: solo informativo */
 .pedals { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; display: flex; flex-direction: column; gap: 1px; }
+.pdiff { margin-top: 4px; padding: 3px 6px; border-radius: 6px; font-weight: 700; font-size: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+.pdiff.ok { background: rgba(46, 204, 113, .18); color: #4ade80; }
+.pdiff.warn { background: rgba(255, 179, 64, .18); color: #ffb340; }
+.pdiff.bad { background: rgba(255, 82, 82, .18); color: #ff6b6b; }
 .ptitle { font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--amber); text-align: right; }
 .pstat { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; }
 .pstat b { font-size: clamp(20px, 7vmin, 34px); font-weight: 800; line-height: 1.05; }
@@ -412,6 +416,7 @@ details.others .list { margin-top: 8px; }
         <div class="pstat"><b id="hPmC">—</b><i>rpm med</i></div>
         <div class="bal"><span id="hBalL">I —</span><span id="hBalR">D —</span></div>
         <div class="balbar"><i id="hBalBar"></i></div>
+        <div class="pdiff" id="hPedDiff" hidden></div>
       </div>
     </div>
 
@@ -1010,6 +1015,7 @@ R.saveFile = async (name, text, mime) => {
       const noise = (Math.random() - 0.5) * 0.06 * Math.max(60, this.p);
       this.data.power = Math.max(0, Math.round(this.p + noise));
       this.data.cadence = this.data.power > 25 ? Math.round(87 + 4 * Math.sin(this.t / 13) + (Math.random() - 0.5) * 3) : 0;
+      this.data.speed = Math.round(this.data.cadence * 3.7) / 10; // ~33 km/h a 90 rpm, como un 50×17
       const hrT = 64 + 0.4 * this.p;
       this.hr += (hrT - this.hr) * (1 - Math.exp(-dt / 22));
       this.data.hr = Math.round(this.hr);
@@ -1891,9 +1897,10 @@ window.R = window.R || {};
   const R = window.R;
 
   /* Muestras a 1 Hz guardadas en columnas: t (s desde el inicio), p, c, hr, v (km/h), d (m), alt (m),
-     pp (potencia de los pedales Favero, 0 si no hay), tg (vatios objetivo, 0 si libre) y k (bloque del entrenamiento, -1 si no hay).
-     Las salidas antiguas no tienen pp, tg ni k. */
-  R.newSamples = () => ({ t: [], p: [], c: [], hr: [], v: [], d: [], alt: [], pp: [], tg: [], k: [] });
+     pp (potencia de los pedales Favero, 0 si no hay), tg (vatios objetivo, 0 si libre), k (bloque del entrenamiento, -1 si no hay)
+     y ts (velocidad que da el propio rodillo, en km/h: depende del desarrollo y la cadencia; 0 si no la envía).
+     Las salidas antiguas no tienen pp, tg ni k; las anteriores al 14 dic 2026, tampoco ts. */
+  R.newSamples = () => ({ t: [], p: [], c: [], hr: [], v: [], d: [], alt: [], pp: [], tg: [], k: [], ts: [] });
 
   R.metrics = (S, ftp) => {
     const n = S.p.length;
@@ -1933,7 +1940,10 @@ window.R = window.R || {};
     const close = () => {
       if (!cur) return;
       const avg = (arr, pos) => { let s = 0, c = 0; for (let i = cur.i0; i <= cur.i1; i++) { const v = arr ? arr[i] : 0; if (!pos || v > 0) { s += v || 0; c++; } } return c ? s / c : 0; };
-      out.push({ k: cur.k, i0: cur.i0, i1: cur.i1, dur: cur.i1 - cur.i0 + 1, tg: avg(S.tg, false), p: avg(S.p, false), pp: avg(S.pp, true), hr: avg(S.hr, true) });
+      // Diferencia rodillo–pedales del bloque: solo con los segundos en que los dos marcan potencia
+      let sT = 0, sF = 0, nF = 0;
+      for (let i = cur.i0; i <= cur.i1; i++) if ((S.pp || [])[i] > 30 && S.p[i] > 30) { sT += S.p[i]; sF += S.pp[i]; nF++; }
+      out.push({ k: cur.k, i0: cur.i0, i1: cur.i1, dur: cur.i1 - cur.i0 + 1, tg: avg(S.tg, false), p: avg(S.p, false), pp: avg(S.pp, true), hr: avg(S.hr, true), ts: avg(S.ts, true), dif: nF ? (sT - sF) / nF : null });
       cur = null;
     };
     for (let i = 0; i < n; i++) {
@@ -1996,15 +2006,22 @@ ${laps.join('\n')}
       parts.push(`Favero: ${Math.round(m.pedAvg)} W de media; el rodillo, en esos mismos ${R.fmtTime(m.pedN)}, ${Math.round(m.pedTrainerAvg)} W (rodillo ${sign}${f(Math.abs(pct), 1)} %)`);
     }
     // Bloques de trabajo (objetivo ≥ 85 % del FTP): objetivo → rodillo · Favero · pulso
-    const cal = ride.workoutTest === 'cal';
-    const work = R.rideBlocks(S).filter(b => b.k >= 0 && (cal ? b.dur >= 60 && b.tg > 0 : b.dur >= 15 && ftp && b.tg >= 0.85 * ftp));
+    // Con pedales o en la calibración salen todos los bloques de 1′ o más (para ver la diferencia en cada uno);
+    // si no, solo los de trabajo (objetivo ≥ 85 % del FTP)
+    const cal = ride.workoutTest === 'cal', anyF = (S.pp || []).some(v => v > 30);
+    const all = cal || anyF;
+    const work = R.rideBlocks(S).filter(b => b.k >= 0 && (all ? (b.dur >= 60 && b.tg > 0) || (b.dur >= 15 && ftp && b.tg >= 0.85 * ftp) : b.dur >= 15 && ftp && b.tg >= 0.85 * ftp));
     if (work.length) {
-      const hasF = work.some(b => b.pp > 0), hasH = work.some(b => b.hr > 0);
-      parts.push(`${cal ? 'Bloques' : 'Bloques de trabajo'} (objetivo → rodillo${hasF ? ' · Favero' : ''}${hasH ? ' · ppm' : ''}):`);
+      const hasF = work.some(b => b.pp > 0), hasH = work.some(b => b.hr > 0), hasS = work.some(b => b.ts > 0);
+      parts.push(`${all ? 'Bloques' : 'Bloques de trabajo'} (objetivo → rodillo${hasF ? ' · Favero (dif.)' : ''}${hasH ? ' · ppm' : ''}${hasS ? ' · km/h del rodillo' : ''}):`);
       work.slice(0, 30).forEach((b, i) => {
         let s = `${i + 1}. ${R.fmtStepDur(b.dur)} ${Math.round(b.tg)}→${Math.round(b.p)} W`;
-        if (hasF) s += ` · ${b.pp ? Math.round(b.pp) : '—'}`;
+        if (hasF) {
+          const d = b.dif == null ? null : Math.round(b.dif);
+          s += ` · ${b.pp ? Math.round(b.pp) : '—'}${d != null ? ` (${d >= 0 ? '+' : '−'}${Math.abs(d)} W)` : ''}`;
+        }
         if (hasH) s += ` · ${b.hr ? Math.round(b.hr) : '—'}`;
+        if (hasS) s += ` · ${b.ts ? R.fmtNum(b.ts, 1) : '—'}`;
         parts.push(s);
       });
       if (work.length > 30) parts.push(`… y ${work.length - 30} bloques más`);
@@ -2253,7 +2270,7 @@ ${laps.join('\n')}
       running: true, paused: false, route, run: wdef ? new R.WorkoutRun(wdef) : null, wdef,
       player: { d: 0, v: 0, mass: set.weight + set.bike, lane: 1.8, crank: 0, wheel: 0, jersey: set.jersey },
       bots: new R.Bots(set.bots ? 10 : 0, (Date.now() & 0xffff) + 1),
-      elapsed: 0, lastSec: -1, gain: 0, kj: 0, sumP: 0, n: 0, accP: 0, accT: 0, accPP: 0, accPPT: 0,
+      elapsed: 0, lastSec: -1, gain: 0, kj: 0, sumP: 0, n: 0, accP: 0, accT: 0, accPP: 0, accPPT: 0, accTS: 0, accTST: 0, dTr: null, dPd: null, dN: 0,
       pEma: 0, cad: 0, hr: 0, erg: true, started: false, ped: null, pedAcc: { t: 0, e: 0, ct: 0, cs: 0, le: 0, te: 0 }, start: Date.now(), samples: R.newSamples(),
       lastLeftSec: null, savedAt: 0
     };
@@ -2510,6 +2527,16 @@ ${laps.join('\n')}
     if (!rd.paused && rd.started) {
       rd.elapsed += h; rd.accP += P * h; rd.accT += h; rd.kj += (P * h) / 1000;
       if (pedW != null) { rd.accPP += pedW * h; rd.accPPT += h; }
+      // Velocidad que da el rodillo (depende del desarrollo y la cadencia)
+      const trS = tr.fresh() && tr.data.speed > 0 ? tr.data.speed : 0;
+      if (trS) { rd.accTS += trS * h; rd.accTST += h; }
+      // Rodillo frente a pedales en directo (media móvil de unos 8 s), para cambiar de piñón hasta que coincidan
+      if (pedW != null && P > 30 && pedW > 30) {
+        const a = 1 - Math.exp(-h / 8);
+        rd.dTr = rd.dTr == null ? P : rd.dTr + (P - rd.dTr) * a;
+        rd.dPd = rd.dPd == null ? pedW : rd.dPd + (pedW - rd.dPd) * a;
+        rd.dN += h;
+      }
       if (rd.run && !rd.run.done) {
         const changed = rd.run.tick(h);
         workoutCues();
@@ -2534,6 +2561,8 @@ ${laps.join('\n')}
     // Pedales Favero (media de ese segundo, si han llegado datos al menos medio segundo), objetivo y bloque
     const PP = rd.accPPT >= 0.5 ? rd.accPP / rd.accPPT : 0; rd.accPP = 0; rd.accPPT = 0;
     const st = rd.run && !rd.run.done ? rd.run.cur() : null;
+    const TS = rd.accTST >= 0.5 ? rd.accTS / rd.accTST : 0; rd.accTS = 0; rd.accTST = 0;
+    S.ts.push(Math.round(TS * 10) / 10);
     S.pp.push(Math.round(PP)); S.tg.push(st && !st.free ? Math.round(rd.run.target(set.ftp)) : 0); S.k.push(st ? rd.run.idx : -1);
     rd.sumP += P; rd.n++;
     // Igualar potencia (rodillo vs potenciómetro)
@@ -2703,6 +2732,14 @@ ${laps.join('\n')}
       $('#hBalR').textContent = only ? '' : bal == null ? 'D —' : `D ${100 - Math.round(bal)}%`;
       $('#hBalBar').parentElement.hidden = !!only;
       $('#hBalBar').style.width = (bal == null ? 50 : bal) + '%';
+      // Diferencia rodillo − pedales: verde si coinciden (±3 % o ±5 W), ámbar hasta ±8 %, rojo más
+      const pd = $('#hPedDiff');
+      if (rd.dN >= 8 && rd.dPd > 30) {
+        const dW = rd.dTr - rd.dPd, pct = Math.abs(dW) / rd.dPd;
+        pd.hidden = false;
+        pd.className = 'pdiff ' + (pct <= 0.03 || Math.abs(dW) <= 5 ? 'ok' : pct <= 0.08 ? 'warn' : 'bad');
+        pd.textContent = Math.abs(dW) < 1 ? 'Rodillo = pedales' : `Rodillo ${dW > 0 ? '+' : '−'}${Math.abs(Math.round(dW))} W`;
+      } else pd.hidden = true;
     } else ped.hidden = true;
     $('#hDevs').innerHTML = dots.map(d => `<i class="${d.fresh() ? '' : 'bad'}" title="${R.esc(d.label)}"></i>`).join('');
   }
@@ -3138,7 +3175,7 @@ ${laps.join('\n')}
     $('#recDrop').onclick = async () => { await R.idb.del('live'); box.hidden = true; };
   }
 
-  R.debug = { ride: () => ride };
+  R.debug = { ride: () => ride, dev };
 
   /* ---------- Arranque ---------- */
   function boot() {
