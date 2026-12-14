@@ -1699,6 +1699,7 @@ R.saveFile = async (name, text, mime) => {
     { id: 'z2-60', name: 'Fondo Z2 · 60′', desc: 'Una hora continua en zona 2', steps: [ramp(300, 0.45, 0.65), ss(3000, 0.68), ramp(300, 0.60, 0.40)] },
     { id: 'activacion-40', name: 'Activación · 40′', desc: 'La víspera de la grupeta o de una prueba: Z2, 3 × 1′ al 105 % y 3 sprints de 15″. Llegar fresco y con las piernas despiertas', steps: [ramp(480, 0.45, 0.65), ss(720, 0.65), rep(3, [ss(60, 1.05), ss(120, 0.55)]), rep(3, [ss(15, 1.50), ss(105, 0.50)]), ramp(300, 0.55, 0.40)] },
     { id: 'cal-tacx-favero', name: 'Calibración Tacx–Favero · 46′', desc: 'Con los pedales conectados: 5′ a 120, 150, 180 y 210 W fijos y luego 16′ en Z2. Compara lo que marcan rodillo y pedales', test: 'cal', steps: [ramp(300, 0.45, 0.65), ssW(300, 120), ssW(300, 150), ssW(300, 180), ssW(300, 210), ss(960, 0.68), ramp(300, 0.60, 0.40)] },
+    { id: 'test-20', name: 'Test FTP · 20′', desc: 'Calentamiento con 3 × 1′, y 20′ a tope y constantes en modo libre (llano). FTP = 95 % de la media de los pedales · 50′', test: 'ftp20', steps: [ramp(600, 0.45, 0.70), rep(3, [ss(60, 1.05), ss(60, 0.55)]), ss(240, 0.55), free(1200), ramp(600, 0.55, 0.40)] },
     { id: 'ramp', name: 'Test de rampa', desc: '+20 W cada minuto hasta no poder. FTP ≈ 75 % del mejor minuto', test: 'ramp', steps: rampTest }
   ];
 
@@ -1875,7 +1876,7 @@ window.R = window.R || {};
           { day: 'Lunes 14', date: '2026-12-14', workouts: [
             { id: 'e1-lun', ref: 'cal-tacx-favero', tip: 'Antes, en Ajustes: FTP 228 y tu peso. Con los dos pedales y el pulsómetro. En ayunas, con agua.' }] },
           { day: 'Martes 15', date: '2026-12-15', workouts: [
-            { id: 'e1-mar', ref: 'ss3x12', tip: 'Si anoche cenaste solo verdura y proteína, un plátano 15′ antes. Después, desayuno con proteína.' }] },
+            { id: 'e1-mar', ref: 'test-20', tip: 'Cena del lunes con hidratos; antes del test, plátano y café. Los 20′ se miden con los pedales: empieza a unos 200 W, aguanta y aprieta en los últimos 5′. Al terminar, la app te propone el FTP. Después, desayuno con proteína.' }] },
           { day: 'Miércoles 16', date: '2026-12-16', workouts: [
             { id: 'e1-mie', name: 'Fondo Z2 · 50′', steps: z2_50, tip: 'En ayunas. Suave de verdad: tienes que poder hablar.' }] },
           { day: 'Jueves 17', date: '2026-12-17', workouts: [
@@ -1993,6 +1994,14 @@ ${laps.join('\n')}
 </Activity></Activities></TrainingCenterDatabase>`;
   };
 
+  /* Test de 20′: el bloque libre de 10′ o más (el más largo). FTP = 95 % de la media de los pedales (o del rodillo si no hay) */
+  R.test20 = ride => {
+    const b = R.rideBlocks(ride.samples).filter(x => x.k >= 0 && !(x.tg > 0) && x.dur >= 600).sort((a, c) => c.dur - a.dur)[0];
+    if (!b) return null;
+    const src = b.pp > 30 ? 'pedales' : 'rodillo', base = src === 'pedales' ? b.pp : b.p;
+    return { src, pp: b.pp, p: b.p, dur: b.dur, ftp: Math.round(base * 0.95) };
+  };
+
   /* Descripción para Strava: lo que necesita leer el entrenador (sin abrir la app) */
   R.rideDescription = ride => {
     const S = ride.samples, m = ride.summary || R.metrics(S, ride.ftp), f = R.fmtNum, ftp = ride.ftp || 0;
@@ -2008,14 +2017,18 @@ ${laps.join('\n')}
     // Bloques de trabajo (objetivo ≥ 85 % del FTP): objetivo → rodillo · Favero · pulso
     // Con pedales o en la calibración salen todos los bloques de 1′ o más (para ver la diferencia en cada uno);
     // si no, solo los de trabajo (objetivo ≥ 85 % del FTP)
-    const cal = ride.workoutTest === 'cal', anyF = (S.pp || []).some(v => v > 30);
-    const all = cal || anyF;
-    const work = R.rideBlocks(S).filter(b => b.k >= 0 && (all ? (b.dur >= 60 && b.tg > 0) || (b.dur >= 15 && ftp && b.tg >= 0.85 * ftp) : b.dur >= 15 && ftp && b.tg >= 0.85 * ftp));
+    const cal = ride.workoutTest === 'cal', anyF = (S.pp || []).some(v => v > 30), test = ride.workoutTest === 'ftp20';
+    const all = cal || anyF || test;
+    if (test) {
+      const t = R.test20(ride);
+      if (t) parts.push(`Test ${R.fmtStepDur(t.dur)}: ${t.src === 'pedales' ? `pedales ${Math.round(t.pp)} W · rodillo ${Math.round(t.p)} W` : `rodillo ${Math.round(t.p)} W (sin pedales)`} → FTP ${t.ftp} W`);
+    }
+    const work = R.rideBlocks(S).filter(b => b.k >= 0 && (all ? (b.dur >= 60 && (b.tg > 0 || test)) || (b.dur >= 15 && ftp && b.tg >= 0.85 * ftp) : b.dur >= 15 && ftp && b.tg >= 0.85 * ftp));
     if (work.length) {
       const hasF = work.some(b => b.pp > 0), hasH = work.some(b => b.hr > 0), hasS = work.some(b => b.ts > 0);
       parts.push(`${all ? 'Bloques' : 'Bloques de trabajo'} (objetivo → rodillo${hasF ? ' · Favero (dif.)' : ''}${hasH ? ' · ppm' : ''}${hasS ? ' · km/h del rodillo' : ''}):`);
       work.slice(0, 30).forEach((b, i) => {
-        let s = `${i + 1}. ${R.fmtStepDur(b.dur)} ${Math.round(b.tg)}→${Math.round(b.p)} W`;
+        let s = `${i + 1}. ${R.fmtStepDur(b.dur)} ${b.tg > 0 ? Math.round(b.tg) : 'libre'}→${Math.round(b.p)} W`;
         if (hasF) {
           const d = b.dif == null ? null : Math.round(b.dif);
           s += ` · ${b.pp ? Math.round(b.pp) : '—'}${d != null ? ` (${d >= 0 ? '+' : '−'}${Math.abs(d)} W)` : ''}`;
@@ -2584,6 +2597,8 @@ ${laps.join('\n')}
     if (s && !s.free && rd.erg) {
       let t = rd.run.target(set.ftp);
       tr.setErg(t);
+    } else if (s && s.free && rd.wdef && rd.wdef.test === 'ftp20') {
+      tr.setSim(0); // test de 20′: llano; la dureza la pones con los piñones
     } else {
       tr.setSim(rd.route.grade(rd.player.d + 3) * (set.difficulty / 100));
     }
@@ -2696,6 +2711,15 @@ ${laps.join('\n')}
     } else if (s && s.free) {
       tBox.className = 'target free'; tBox.style.background = '';
       tBox.querySelector('.tl').textContent = 'Libre'; $('#hTargetW').textContent = Math.round(rd.pEma); $('#hTargetD').textContent = R.fmtStepDur(s.dur);
+      if (rd.wdef && rd.wdef.test === 'ftp20') {
+        // Test: media de lo que llevas de los 20′ (de los pedales, si están)
+        const S = rd.samples, k = run.idx; let sp = 0, np = 0, st = 0, nt = 0;
+        for (let i = S.k.length - 1; i >= 0 && S.k[i] === k; i--) { if (S.pp[i] > 30) { sp += S.pp[i]; np++; } st += S.p[i]; nt++; }
+        const conP = np >= 5;
+        tBox.querySelector('.tl').textContent = conP ? 'Test · media pedales' : 'Test · media';
+        $('#hTargetW').textContent = nt ? Math.round(conP ? sp / np : st / nt) : '—';
+        $('#hTargetD').textContent = 'A tope y constante';
+      }
       fill.style.background = 'var(--z1)'; fill.style.width = (run.frac() * 100).toFixed(1) + '%'; $('#hStepLeft').textContent = R.fmtTime(run.left());
     } else {
       tBox.className = 'target free'; tBox.style.background = '';
@@ -2876,7 +2900,13 @@ ${laps.join('\n')}
     $('#sGrid').innerHTML = tiles.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
     drawSummaryChart(r);
     const fb = $('#sFtp');
-    if (r.workoutTest === 'ramp' && m.best60) {
+    const t20 = r.workoutTest === 'ftp20' ? R.test20(r) : null;
+    if (t20) {
+      const est = t20.ftp;
+      fb.innerHTML = `<div><b>FTP del rodillo: ${est} W</b><br><span class="muted small">95 % de tus 20′ (${t20.src === 'pedales' ? `${Math.round(t20.pp)} W de los pedales; el rodillo marcó ${Math.round(t20.p)} W` : `${Math.round(t20.p)} W del rodillo, sin pedales`}). Ahora tienes ${set.ftp} W.</span></div><button type="button" class="primary" id="sUseFtp">Usar ${est} W</button>`;
+      fb.hidden = false;
+      $('#sUseFtp').onclick = () => { set.ftp = est; saveSet(); renderWorkouts(); R.toast(`FTP actualizado a ${est} W`, 'ok'); fb.hidden = true; };
+    } else if (r.workoutTest === 'ramp' && m.best60) {
       const est = Math.round(m.best60 * 0.75);
       fb.innerHTML = `<div><b>FTP estimado: ${est} W</b><br><span class="muted small">75 % de tu mejor minuto (${Math.round(m.best60)} W). Ahora tienes ${set.ftp} W.</span></div><button type="button" class="primary" id="sUseFtp">Usar ${est} W</button>`;
       fb.hidden = false;

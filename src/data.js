@@ -100,6 +100,14 @@ ${laps.join('\n')}
 </Activity></Activities></TrainingCenterDatabase>`;
   };
 
+  /* Test de 20′: el bloque libre de 10′ o más (el más largo). FTP = 95 % de la media de los pedales (o del rodillo si no hay) */
+  R.test20 = ride => {
+    const b = R.rideBlocks(ride.samples).filter(x => x.k >= 0 && !(x.tg > 0) && x.dur >= 600).sort((a, c) => c.dur - a.dur)[0];
+    if (!b) return null;
+    const src = b.pp > 30 ? 'pedales' : 'rodillo', base = src === 'pedales' ? b.pp : b.p;
+    return { src, pp: b.pp, p: b.p, dur: b.dur, ftp: Math.round(base * 0.95) };
+  };
+
   /* Descripción para Strava: lo que necesita leer el entrenador (sin abrir la app) */
   R.rideDescription = ride => {
     const S = ride.samples, m = ride.summary || R.metrics(S, ride.ftp), f = R.fmtNum, ftp = ride.ftp || 0;
@@ -115,14 +123,18 @@ ${laps.join('\n')}
     // Bloques de trabajo (objetivo ≥ 85 % del FTP): objetivo → rodillo · Favero · pulso
     // Con pedales o en la calibración salen todos los bloques de 1′ o más (para ver la diferencia en cada uno);
     // si no, solo los de trabajo (objetivo ≥ 85 % del FTP)
-    const cal = ride.workoutTest === 'cal', anyF = (S.pp || []).some(v => v > 30);
-    const all = cal || anyF;
-    const work = R.rideBlocks(S).filter(b => b.k >= 0 && (all ? (b.dur >= 60 && b.tg > 0) || (b.dur >= 15 && ftp && b.tg >= 0.85 * ftp) : b.dur >= 15 && ftp && b.tg >= 0.85 * ftp));
+    const cal = ride.workoutTest === 'cal', anyF = (S.pp || []).some(v => v > 30), test = ride.workoutTest === 'ftp20';
+    const all = cal || anyF || test;
+    if (test) {
+      const t = R.test20(ride);
+      if (t) parts.push(`Test ${R.fmtStepDur(t.dur)}: ${t.src === 'pedales' ? `pedales ${Math.round(t.pp)} W · rodillo ${Math.round(t.p)} W` : `rodillo ${Math.round(t.p)} W (sin pedales)`} → FTP ${t.ftp} W`);
+    }
+    const work = R.rideBlocks(S).filter(b => b.k >= 0 && (all ? (b.dur >= 60 && (b.tg > 0 || test)) || (b.dur >= 15 && ftp && b.tg >= 0.85 * ftp) : b.dur >= 15 && ftp && b.tg >= 0.85 * ftp));
     if (work.length) {
       const hasF = work.some(b => b.pp > 0), hasH = work.some(b => b.hr > 0), hasS = work.some(b => b.ts > 0);
       parts.push(`${all ? 'Bloques' : 'Bloques de trabajo'} (objetivo → rodillo${hasF ? ' · Favero (dif.)' : ''}${hasH ? ' · ppm' : ''}${hasS ? ' · km/h del rodillo' : ''}):`);
       work.slice(0, 30).forEach((b, i) => {
-        let s = `${i + 1}. ${R.fmtStepDur(b.dur)} ${Math.round(b.tg)}→${Math.round(b.p)} W`;
+        let s = `${i + 1}. ${R.fmtStepDur(b.dur)} ${b.tg > 0 ? Math.round(b.tg) : 'libre'}→${Math.round(b.p)} W`;
         if (hasF) {
           const d = b.dif == null ? null : Math.round(b.dif);
           s += ` · ${b.pp ? Math.round(b.pp) : '—'}${d != null ? ` (${d >= 0 ? '+' : '−'}${Math.abs(d)} W)` : ''}`;

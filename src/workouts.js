@@ -21,6 +21,7 @@
     { id: 'z2-60', name: 'Fondo Z2 · 60′', desc: 'Una hora continua en zona 2', steps: [ramp(300, 0.45, 0.65), ss(3000, 0.68), ramp(300, 0.60, 0.40)] },
     { id: 'activacion-40', name: 'Activación · 40′', desc: 'La víspera de la grupeta o de una prueba: Z2, 3 × 1′ al 105 % y 3 sprints de 15″. Llegar fresco y con las piernas despiertas', steps: [ramp(480, 0.45, 0.65), ss(720, 0.65), rep(3, [ss(60, 1.05), ss(120, 0.55)]), rep(3, [ss(15, 1.50), ss(105, 0.50)]), ramp(300, 0.55, 0.40)] },
     { id: 'cal-tacx-favero', name: 'Calibración Tacx–Favero · 46′', desc: 'Con los pedales conectados: 5′ a 120, 150, 180 y 210 W fijos y luego 16′ en Z2. Compara lo que marcan rodillo y pedales', test: 'cal', steps: [ramp(300, 0.45, 0.65), ssW(300, 120), ssW(300, 150), ssW(300, 180), ssW(300, 210), ss(960, 0.68), ramp(300, 0.60, 0.40)] },
+    { id: 'test-20', name: 'Test FTP · 20′', desc: 'Calentamiento con 3 × 1′, y 20′ a tope y constantes en modo libre (llano). FTP = 95 % de la media de los pedales · 50′', test: 'ftp20', steps: [ramp(600, 0.45, 0.70), rep(3, [ss(60, 1.05), ss(60, 0.55)]), ss(240, 0.55), free(1200), ramp(600, 0.55, 0.40)] },
     { id: 'ramp', name: 'Test de rampa', desc: '+20 W cada minuto hasta no poder. FTP ≈ 75 % del mejor minuto', test: 'ramp', steps: rampTest }
   ];
 

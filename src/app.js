@@ -349,6 +349,8 @@
     if (s && !s.free && rd.erg) {
       let t = rd.run.target(set.ftp);
       tr.setErg(t);
+    } else if (s && s.free && rd.wdef && rd.wdef.test === 'ftp20') {
+      tr.setSim(0); // test de 20′: llano; la dureza la pones con los piñones
     } else {
       tr.setSim(rd.route.grade(rd.player.d + 3) * (set.difficulty / 100));
     }
@@ -461,6 +463,15 @@
     } else if (s && s.free) {
       tBox.className = 'target free'; tBox.style.background = '';
       tBox.querySelector('.tl').textContent = 'Libre'; $('#hTargetW').textContent = Math.round(rd.pEma); $('#hTargetD').textContent = R.fmtStepDur(s.dur);
+      if (rd.wdef && rd.wdef.test === 'ftp20') {
+        // Test: media de lo que llevas de los 20′ (de los pedales, si están)
+        const S = rd.samples, k = run.idx; let sp = 0, np = 0, st = 0, nt = 0;
+        for (let i = S.k.length - 1; i >= 0 && S.k[i] === k; i--) { if (S.pp[i] > 30) { sp += S.pp[i]; np++; } st += S.p[i]; nt++; }
+        const conP = np >= 5;
+        tBox.querySelector('.tl').textContent = conP ? 'Test · media pedales' : 'Test · media';
+        $('#hTargetW').textContent = nt ? Math.round(conP ? sp / np : st / nt) : '—';
+        $('#hTargetD').textContent = 'A tope y constante';
+      }
       fill.style.background = 'var(--z1)'; fill.style.width = (run.frac() * 100).toFixed(1) + '%'; $('#hStepLeft').textContent = R.fmtTime(run.left());
     } else {
       tBox.className = 'target free'; tBox.style.background = '';
@@ -641,7 +652,13 @@
     $('#sGrid').innerHTML = tiles.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
     drawSummaryChart(r);
     const fb = $('#sFtp');
-    if (r.workoutTest === 'ramp' && m.best60) {
+    const t20 = r.workoutTest === 'ftp20' ? R.test20(r) : null;
+    if (t20) {
+      const est = t20.ftp;
+      fb.innerHTML = `<div><b>FTP del rodillo: ${est} W</b><br><span class="muted small">95 % de tus 20′ (${t20.src === 'pedales' ? `${Math.round(t20.pp)} W de los pedales; el rodillo marcó ${Math.round(t20.p)} W` : `${Math.round(t20.p)} W del rodillo, sin pedales`}). Ahora tienes ${set.ftp} W.</span></div><button type="button" class="primary" id="sUseFtp">Usar ${est} W</button>`;
+      fb.hidden = false;
+      $('#sUseFtp').onclick = () => { set.ftp = est; saveSet(); renderWorkouts(); R.toast(`FTP actualizado a ${est} W`, 'ok'); fb.hidden = true; };
+    } else if (r.workoutTest === 'ramp' && m.best60) {
       const est = Math.round(m.best60 * 0.75);
       fb.innerHTML = `<div><b>FTP estimado: ${est} W</b><br><span class="muted small">75 % de tu mejor minuto (${Math.round(m.best60)} W). Ahora tienes ${set.ftp} W.</span></div><button type="button" class="primary" id="sUseFtp">Usar ${est} W</button>`;
       fb.hidden = false;
