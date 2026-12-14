@@ -21,7 +21,7 @@ window.R = window.R || {};
           { day: 'Lunes 14', date: '2026-12-14', workouts: [
             { id: 'e1-lun', ref: 'cal-tacx-favero', tip: 'Antes, en Ajustes: FTP 228 y tu peso. Con los dos pedales y el pulsómetro. En ayunas, con agua.' }] },
           { day: 'Martes 15', date: '2026-12-15', workouts: [
-            { id: 'e1-mar', ref: 'test-20', tip: 'Cena del lunes con hidratos; antes del test, plátano y café. Los 20′ se miden con los pedales: empieza a unos 200 W, aguanta y aprieta en los últimos 5′. Al terminar, la app te propone el FTP. Después, desayuno con proteína.' }] },
+            { id: 'e1-mar', ref: 'test-20', tip: 'Antes: plátano y café. Los 20′, con los vatios de los PEDALES (no los del rodillo): 0–5′ a 200 W · 5–15′ a 205 W · 15–18′ a 210–215 W · últimos 2′, todo lo que quede. Si a los 5′ vas ahogado, baja 5–10 W. Al terminar, la app te propone el FTP.' }] },
           { day: 'Miércoles 16', date: '2026-12-16', workouts: [
             { id: 'e1-mie', name: 'Fondo Z2 · 50′', steps: z2_50, tip: 'En ayunas. Suave de verdad: tienes que poder hablar.' }] },
           { day: 'Jueves 17', date: '2026-12-17', workouts: [
