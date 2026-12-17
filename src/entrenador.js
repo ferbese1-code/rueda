@@ -27,10 +27,10 @@ window.R = window.R || {};
             { id: 'e1-jue', name: 'Sweet spot 2 × 15′ + 4 × 30″', steps: [ramp(480, 0.45, 0.70), ss(900, 0.90), ss(240, 0.55), ss(900, 0.90), ss(180, 0.55), rep(4, [ss(30, 1.20), ss(90, 0.55)]), ramp(240, 0.55, 0.40)],
               tip: 'Con el FTP nuevo (202), los bloques salen a ~182 W y los 30″ a ~242 W. Con el piñón del test (19–20 km/h), rodillo y pedales van clavados. Sin tomar nada: la cena de ayer ya lleva hidratos. Después, desayuno con proteína.' }] },
           { day: 'Viernes 18', date: '2026-12-18', workouts: [
-            { id: 'e1-vie', name: 'Fondo Z2 · 50′', steps: z2_50, tip: 'El del miércoles, pasado a hoy. En ayunas. Suave de verdad (≈ 137 W): tienes que poder hablar.' }] },
-          { day: 'Sábado 19', date: '2026-12-19', note: 'Benidorm · descanso', text: 'Sin bici. Si al final sales con la grupeta, avísame y cambio la semana.', workouts: [] },
-          { day: 'Domingo 20', date: '2026-12-20', workouts: [
-            { id: 'e1-dom', name: 'Fondo Z2 · 50′', steps: z2_50, tip: 'Solo si vuelves a tiempo de Benidorm; si no, descanso.' }] }
+            { id: 'e1-vie', name: 'VO2max 5 × 3′', steps: [ramp(480, 0.45, 0.70), ss(120, 0.70), rep(2, [ss(30, 1.10), ss(60, 0.50)]), ss(120, 0.55), rep(5, [ss(180, 1.18), ss(180, 0.50)]), ramp(300, 0.55, 0.40)],
+              tip: 'Lo más duro de la semana; luego, dos días de descanso. Antes: plátano y café. 5 × 3′ a ~238 W con 3′ muy suaves (~101 W) entre medias, cadencia alta (95–100) y el piñón de siempre (19–21 km/h). Las dos primeras, controladas; la 4ª y la 5ª, duras de verdad. Si una no sale, córtala y pasa a la recuperación: mejor 4 buenas que 5 a medias.' }] },
+          { day: 'Sábado 19', date: '2026-12-19', note: 'Descanso', text: 'Sin bici.', workouts: [] },
+          { day: 'Domingo 20', date: '2026-12-20', note: 'Descanso', text: 'Sin bici. El lunes empieza la S2.', workouts: [] }
         ]
       }
     ]
