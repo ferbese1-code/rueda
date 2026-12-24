@@ -10,6 +10,8 @@ window.R = window.R || {};
   const ramp = (dur, a, b) => ({ dur, p1: a, p2: b });
   const rep = (n, block) => ({ rep: n, block });
 
+  // Over-under de 9′: 3 × (2′ al 93 % + 1′ al 110 %)
+  const ou = [ss(120, 0.93), ss(60, 1.10), ss(120, 0.93), ss(60, 1.10), ss(120, 0.93), ss(60, 1.10)];
   const z2_50 = [ramp(300, 0.45, 0.65), ss(2400, 0.68), ramp(300, 0.60, 0.40)];
 
   R.COACH = {
@@ -31,6 +33,23 @@ window.R = window.R || {};
               tip: 'Lo más duro de la semana; luego, dos días de descanso. Antes: plátano y café. 5 × 3′ a ~238 W con 3′ muy suaves (~101 W) entre medias, cadencia alta (95–100) y el piñón de siempre (19–21 km/h). Las dos primeras, controladas; la 4ª y la 5ª, duras de verdad. Si una no sale, córtala y pasa a la recuperación: mejor 4 buenas que 5 a medias.' }] },
           { day: 'Sábado 19', date: '2026-12-19', note: 'Descanso', text: 'Sin bici.', workouts: [] },
           { day: 'Domingo 20', date: '2026-12-20', note: 'Descanso', text: 'Sin bici. El lunes empieza la S2.', workouts: [] }
+        ]
+      },
+      {
+        n: 2, name: '21–27 dic', from: '2026-12-21', to: '2026-12-27',
+        days: [
+          { day: 'Lunes 21', date: '2026-12-21', note: 'Sin entrenar', text: '', workouts: [] },
+          { day: 'Martes 22', date: '2026-12-22', note: 'Sin entrenar', text: '', workouts: [] },
+          { day: 'Miércoles 23', date: '2026-12-23', note: 'Sin entrenar', text: '', workouts: [] },
+          { day: 'Jueves 24', date: '2026-12-24', workouts: [
+            { id: 'e2-jue', name: 'Over-unders 3 × 9′', steps: [ramp(480, 0.45, 0.70), rep(2, [ss(30, 1.10), ss(60, 0.50)]), ss(120, 0.55), ...ou, ss(180, 0.50), ...ou, ss(180, 0.50), ...ou, ramp(360, 0.55, 0.40)],
+              tip: 'Vuelta tras una semana parado: calidad, pero sin ir al límite. Tres bloques de 9′ alternando 2′ a ~188 W y 1′ a ~222 W, como los cambios de ritmo de la grupeta; 3′ suaves entre bloques. Antes: plátano y café. Piñón de siempre (19–21 km/h). El tercer bloque tiene que costar; si el primero ya se hace muy duro, córtalo en los bajos y termina.' }] },
+          { day: 'Viernes 25', date: '2026-12-25', note: 'Navidad · descanso', text: 'Sin bici.', workouts: [] },
+          { day: 'Sábado 26', date: '2026-12-26', workouts: [
+            { id: 'e2-sab', name: 'VO2max 5 × 3′', steps: [ramp(480, 0.45, 0.70), ss(120, 0.70), rep(2, [ss(30, 1.10), ss(60, 0.50)]), ss(120, 0.55), rep(5, [ss(180, 1.18), ss(180, 0.50)]), ramp(300, 0.55, 0.40)],
+              tip: 'Solo si puedes entrar. Es la sesión del viernes 18 que no llegaste a hacer: 5 × 3′ a ~238 W con 3′ muy suaves. Antes: plátano y café. Las dos primeras, controladas; si una no sale, córtala: mejor 4 buenas que 5 a medias. Si al final hay grupeta, sal con ella y olvida esta.' }] },
+          { day: 'Domingo 27', date: '2026-12-27', workouts: [
+            { id: 'e2-dom', name: 'Fondo Z2 · 50′', steps: z2_50, tip: 'Solo si puedes. Suave de verdad (≈ 137 W). Si esta semana solo puedes un día más, mejor el VO2 del sábado.' }] }
         ]
       }
     ]
