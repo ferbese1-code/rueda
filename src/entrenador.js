@@ -55,19 +55,17 @@ window.R = window.R || {};
       {
         n: 3, name: '28 dic–3 ene', from: '2026-12-28', to: '2027-01-03',
         days: [
-          { day: 'Lunes 28', date: '2026-12-28', workouts: [
-            { id: 'e3-lun', name: 'VO2max 5 × 3′', steps: [ramp(480, 0.45, 0.70), ss(120, 0.70), rep(2, [ss(30, 1.10), ss(60, 0.50)]), ss(120, 0.55), rep(5, [ss(180, 1.18), ss(180, 0.50)]), ramp(300, 0.55, 0.40)],
-              tip: 'La que dejaste el domingo por la resaca. 5 × 3′ a ~238 W con 3′ muy suaves (~101 W). Antes: plátano y café. Cadencia 95–100, piñón de siempre. Las dos primeras, controladas; si una no sale, córtala: mejor 4 buenas que 5 a medias.' }] },
+          { day: 'Lunes 28', date: '2026-12-28', note: 'Sin entrenar', text: 'Dolor de cabeza: el VO2 pasa al martes.', workouts: [] },
           { day: 'Martes 29', date: '2026-12-29', workouts: [
-            { id: 'e3-mar', ref: 'umbral-2x15', tip: 'Un paso más que el sweet spot del día 17: 2 × 15′ a ~196 W (97 %). Constante de principio a fin; el segundo bloque, igual que el primero. Sin tomar nada si anoche cenaste hidratos; si no, plátano.' }] },
+            { id: 'e3-mar-vo2', name: 'VO2max 5 × 3′', steps: [ramp(480, 0.45, 0.70), ss(120, 0.70), rep(2, [ss(30, 1.10), ss(60, 0.50)]), ss(120, 0.55), rep(5, [ss(180, 1.18), ss(180, 0.50)]), ramp(300, 0.55, 0.40)],
+              tip: 'Hecha: 5 series a 235–237 W, pulso hasta 182. La próxima, igual (238 W) pero a 88–92 rpm, tu cadencia natural.' }] },
           { day: 'Miércoles 30', date: '2026-12-30', workouts: [
-            { id: 'e3-mie', ref: 'activacion-40', tip: 'Víspera de la salida: Z2, 3 × 1′ fuertes y 3 sprints cortos. Llegas fresco y con las piernas despiertas. Esta noche, cena con hidratos.' }] },
+            { id: 'e3-mie-um', ref: 'umbral-2x15', tip: 'Sin salida mañana, así que en lugar de la activación toca calidad: 2 × 15′ a ~196 W (97 %), constantes, a 88–92 rpm. Vienes del VO2 de ayer: si en el primer bloque no puedes sostener 196 W, termínalo y haz el resto en Z2.' }] },
           { day: 'Jueves 31', date: '2026-12-31', workouts: [
-            { id: 'e3-jue', name: 'Fondo Z2 · 50′ (solo si no sales)', steps: z2_50,
-              tip: 'La idea es SALIR A LA CALLE. Desayuna antes (nunca en ayunas); 40–60 g de hidratos por hora desde la primera hora; llano a rueda < 160 W, relevos cortos ≤ 230 W, puertos largos a 200–210 W y lo que quede para arriba. FTP de calle ~208 W. Ponte la banda de pulso. Esta Z2 es solo si al final no sales; si la salida cambia de día, avísame y muevo la semana.' }] },
+            { id: 'e3-jue-ss', ref: 'ss3x12', tip: 'Último día antes de unos días sin bici: 3 × 12′ a ~182 W (90 %) con 4′ suaves. Exigente pero llevadero; a 88–92 rpm. Esta noche, Nochevieja: disfruta, que luego toca descanso.' }] },
           { day: 'Viernes 1', date: '2027-01-01', note: 'Año Nuevo · descanso', text: 'Sin bici.', workouts: [] },
-          { day: 'Sábado 2', date: '2027-01-02', note: 'Por definir', text: 'Dime cómo tienes el fin de semana y lo completo.', workouts: [] },
-          { day: 'Domingo 3', date: '2027-01-03', note: 'Por definir', text: 'Dime cómo tienes el fin de semana y lo completo.', workouts: [] }
+          { day: 'Sábado 2', date: '2027-01-02', note: 'Descanso', text: 'Sin bici.', workouts: [] },
+          { day: 'Domingo 3', date: '2027-01-03', note: 'Descanso', text: 'Sin bici. Cuando vuelvas, dime qué días tienes y preparo la S4.', workouts: [] }
         ]
       }
     ]
