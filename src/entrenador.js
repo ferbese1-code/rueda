@@ -62,7 +62,8 @@ window.R = window.R || {};
           { day: 'Miércoles 30', date: '2026-12-30', workouts: [
             { id: 'e3-mie-um', ref: 'umbral-2x15', tip: 'Sin salida mañana, así que en lugar de la activación toca calidad: 2 × 15′ a ~196 W (97 %), constantes, a 88–92 rpm. Vienes del VO2 de ayer: si en el primer bloque no puedes sostener 196 W, termínalo y haz el resto en Z2.' }] },
           { day: 'Jueves 31', date: '2026-12-31', workouts: [
-            { id: 'e3-jue-ss', ref: 'ss3x12', tip: 'Último día antes de unos días sin bici: 3 × 12′ a ~182 W (90 %) con 4′ suaves. Exigente pero llevadero; a 88–92 rpm. Esta noche, Nochevieja: disfruta, que luego toca descanso.' }] },
+            { id: 'e3-jue-ss47', name: 'Sweet spot 3 × 10′ · 47′', steps: [ramp(420, 0.45, 0.72), ss(600, 0.90), ss(180, 0.55), ss(600, 0.90), ss(180, 0.55), ss(600, 0.90), ramp(240, 0.55, 0.40)],
+              tip: 'Versión de 47′: 3 × 10′ a ~182 W (90 %) con 3′ suaves, a 88–92 rpm. Último día antes de unos días sin bici. Esta noche, Nochevieja: disfruta.' }] },
           { day: 'Viernes 1', date: '2027-01-01', note: 'Año Nuevo · descanso', text: 'Sin bici.', workouts: [] },
           { day: 'Sábado 2', date: '2027-01-02', note: 'Descanso', text: 'Sin bici.', workouts: [] },
           { day: 'Domingo 3', date: '2027-01-03', note: 'Descanso', text: 'Sin bici. Cuando vuelvas, dime qué días tienes y preparo la S4.', workouts: [] }
